@@ -9,10 +9,12 @@ import sys
 import tarfile
 from datetime import datetime
 from pathlib import Path
-from urllib.parse import urlsplit
+
+from .metadata import directory, metadata
+from .policy import POLICY
 
 ROOT = Path(__file__).resolve().parents[1]
-DB = ROOT / ".data/cert.sqlite"
+DB = ROOT / ".data/cert-v2.sqlite"
 FIELDS = {
     "file": "filename",
     "email": "to cc bcc from size attachments",
@@ -42,43 +44,26 @@ def cohort(folder, answers):
             group, key=lambda s: hashlib.sha256(("cp1" + s).encode()).digest()
         )[:n]
 
-    return set(pick(people & known, 10) + pick(people - known, 90))
+    if len(known) != 70 or known - people or len(people) < 300:
+        raise ValueError("Expected complete r4.2 cohort")
+    return known | set(pick(people - known, 230))
 
 
 def normalize(source, r):
     actor = r["user"].strip()
     if not actor or not r["id"] or not r["pc"]:
         raise ValueError
-    ts = datetime.strptime(r["date"], "%m/%d/%Y %H:%M:%S").isoformat()
-    external = 0
-    if source == "email":
-        domains = {
-            a.strip().lower().rsplit("@", 1)[1]
-            for key in ("to", "cc", "bcc")
-            for a in r[key].split(";")
-            if a.strip()
-        }
-        if not domains or "" in domains:
-            raise ValueError
-        outside = sorted(
-            d for d in domains if d != "dtaa.com" and not d.endswith(".dtaa.com")
-        )
-        count = int(r["attachments"])
-        if count < 0:
-            raise ValueError
-        external = count if outside else 0
-        detail = f"{', '.join(outside) or 'Internal'} · {count} attachment(s)"
-    elif source == "http":
-        detail = urlsplit(r["url"]).hostname
-        if not detail:
-            raise ValueError
-    elif source == "file":
-        detail = r["filename"]
-    else:
-        detail = r["activity"]
-    if not detail:
-        raise ValueError
-    return (source, r["id"], actor, ts, r["pc"], detail, external)
+    raw = r["date"]
+    ts = datetime.fromisoformat(
+        raw[6:10] + "-" + raw[:2] + "-" + raw[3:5] + "T" + raw[11:]
+    ).isoformat()
+    return (source, r["id"], actor, ts, r["pc"], *metadata(source, r))
+
+
+COLUMNS = "source,id,actor,ts,pc,detail,external,action,tags,file_ext,file_header_type,email_to_count,recipient_domains,competitor_flag,self_send_flag,size,attachments"
+INSERT = (
+    f"insert into events({COLUMNS}) values({','.join('?' for _ in COLUMNS.split(','))})"
+)
 
 
 def ingest(conn, path, source, users):
@@ -117,11 +102,11 @@ def ingest(conn, path, source, users):
                 rejected += 1
                 continue
             try:
-                conn.execute("insert into events values(?,?,?,?,?,?,?)", row)
+                conn.execute(INSERT, row)
             except sqlite3.IntegrityError:
                 if (
                     conn.execute(
-                        "select * from events where source=? and id=?", row[:2]
+                        f"select {COLUMNS} from events where source=? and id=?", row[:2]
                     ).fetchone()
                     != row
                 ):
@@ -129,16 +114,18 @@ def ingest(conn, path, source, users):
     return rejected, digest.hexdigest()
 
 
-def build(folder, users, db=DB):
+def build(folder, users, db=DB, scenario_count=None):
     db.parent.mkdir(exist_ok=True)
     tmp = db.with_suffix(".tmp")
     tmp.unlink(missing_ok=True)
     c = sqlite3.connect(tmp)
     try:
-        c.executescript("""create table events(source,id,actor,ts,pc,detail,external,primary key(source,id));
+        c.executescript(f"""pragma cache_size=-750000;
+  create table events({COLUMNS},endpoint,object_id,token_owner,object_owner,status,device_fingerprint,file_hash,primary key(source,id));
   create table manifest(data);""")
         rejected = {}
         hashes = {}
+        directory(c, folder, hashes)
         for source in FIELDS:
             path = folder / (source + ".csv")
             if path.exists():
@@ -158,7 +145,16 @@ def build(folder, users, db=DB):
                         "missing": sorted(FIELDS.keys() - rejected.keys()),
                         "release": "CERT r4.2 · synthetic",
                         "seed": "cp1",
-                        "version": 1,
+                        "version": POLICY.version,
+                        "policy": POLICY.model_dump(),
+                        "cohort": {
+                            "size": len(users),
+                            "scenario_accounts": scenario_count,
+                            "prevalence": scenario_count / len(users)
+                            if scenario_count
+                            else None,
+                            "sampling": "dense needles, enriched synthetic sample",
+                        },
                     }
                 ),
             ),
@@ -171,4 +167,8 @@ def build(folder, users, db=DB):
 
 if __name__ == "__main__":
     folder = Path(sys.argv[1])
-    build(folder, cohort(folder, labels(folder.parent / "answers.tar.bz2")))
+    build(
+        folder,
+        cohort(folder, labels(folder.parent / "answers.tar.bz2")),
+        scenario_count=70,
+    )

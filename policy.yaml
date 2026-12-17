@@ -1,0 +1,22 @@
+version: cp1.2
+internal: [dtaa.com]
+# Illustrative customer policy for a defense contractor, not ground truth.
+competitors: [raytheon.com, lockheedmartin.com, northropgrumman.com, boeing.com, harris.com, hp.com, generaldynamics.com]
+domains:
+  job: [monster.com, careerbuilder.com, indeed.com, jobs.com, dice.com, simplyhired.com]
+  cloud: [dropbox.com, drive.google.com, box.com, megaupload.com, mediafire.com]
+  leak: [wikileaks.org, pastebin.com]
+  hacking: [refog.com, actualkeylogger.com, spectorsoft.com]
+keywords:
+  job: [resume, salary, career, careers, jobs, vacancies, recruiter]
+  leak: [wikileaks, whistleblowing]
+  hacking: [keylogger, spyware, keylogging, hacking]
+  cloud: [dropbox, megaupload, mediafire]
+start_hour: 8
+end_hour: 18
+baseline_days: 60
+minimum_days: 10
+campaign_days: 60
+z_clip: 12.0
+floor: 1.0
+weights: {S0: 0.8, S1: 1.2, S2: 1.0, S3: 1.5, S4: 1.4}
