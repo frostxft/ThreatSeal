@@ -1,9 +1,10 @@
+import hashlib
 import json
 import sqlite3
 from contextlib import asynccontextmanager, closing
 from datetime import date, timedelta
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Response
 from fastapi.staticfiles import StaticFiles
 
 from .detector import index
@@ -83,6 +84,22 @@ def create_app(path=DB):
                 **case,
                 events=[dict(r) for r in rows],
             )
+
+    @app.get("/v1/investigate/{actor}/export")
+    def export(actor: str, day: date):
+        case = investigate(actor, day)
+        case.pop("days")
+        case["release"] = app.state.summary["release"]
+        case["policy_version"] = app.state.summary["version"]
+        body = json.dumps(case, sort_keys=True, indent=2).encode()
+        return Response(
+            body,
+            media_type="application/json",
+            headers={
+                "Content-Disposition": f'attachment; filename="case-{day}.json"',
+                "X-Checksum-SHA256": hashlib.sha256(body).hexdigest(),
+            },
+        )
 
     app.mount("/", StaticFiles(directory=ROOT / "frontend", html=True, check_dir=False))
     return app

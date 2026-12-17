@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>ThreatSeal · Investigation desk</title>
+  <link rel="stylesheet" href="/style.css" />
+  <header>
+    <svg
+      width="32"
+      height="36"
+      viewBox="0 0 32 36"
+      fill="none"
+      aria-hidden="true"
+    >
+      <path d="M16 2L30 7V17Q30 27 16 34Q2 27 2 17V7Z" fill="#ffe17b" />
+      <path d="M8 12H24M16 12V25" stroke="#122338" stroke-width="4" /></svg
+    >ThreatSeal<span>Investigation desk</span>
+  </header>
+  <main>
+    <div id="summary" role="status">Opening snapshot…</div>
+    <div class="desk">
+      <aside>
+        <h2>Review queue <span id="count"></span></h2>
+        <input
+          id="search"
+          type="search"
+          placeholder="Search account ID"
+          aria-label="Search account ID"
+        />
+        <div id="queue"></div>
+      </aside>
+      <section
+        id="detail"
+        aria-label="Case details"
+        aria-live="polite"
+      ></section>
+    </div>
+  </main>
+  <script type="module" src="/app.js"></script>
+</html>

@@ -66,3 +66,18 @@ k,01/02/2010 00:05:00,B,P,https://other.org/?PRIVATE
         with self.assertRaises(sqlite3.IntegrityError):
             build(self.root, {"A"}, self.db)
         self.assertFalse(self.db.exists())
+
+    def test_export_integrity(self):
+        import hashlib
+
+        build(self.root, {"A"}, self.db)
+        with TestClient(create_app(self.db)) as client:
+            url = "/v1/investigate/A/export?day=2010-01-02"
+            result = client.get(url)
+            digest = result.headers["X-Checksum-SHA256"]
+            self.assertEqual(client.get(url).content, result.content)
+            self.assertEqual(hashlib.sha256(result.content).hexdigest(), digest)
+            self.assertNotEqual(
+                hashlib.sha256(result.content + b" ").hexdigest(), digest
+            )
+            self.assertNotIn(b"PRIVATE", result.content)
