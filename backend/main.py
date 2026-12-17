@@ -1,4 +1,3 @@
-import hashlib
 import json
 import sqlite3
 from contextlib import asynccontextmanager, closing
@@ -9,7 +8,9 @@ from fastapi.staticfiles import StaticFiles
 
 from . import cases as investigation
 from .detector import index
+from .exports import ChainError, append_export
 from .importer import DB, ROOT
+from .presentation import describe_events, identities, person
 
 
 def create_app(path=DB):
@@ -19,13 +20,19 @@ def create_app(path=DB):
     @asynccontextmanager
     async def lifespan(app):
         app.state.ranking = {}
+        app.state.directory = {}
+        app.state.has_owners = False
         app.state.scored = False
         if path.exists():
             with closing(connect()) as c:
+                app.state.directory = identities(c)
+                app.state.has_owners = investigation.table_exists(c, "owners")
                 app.state.scored = investigation.table_exists(c, "scores")
                 app.state.ranking = (
                     investigation.ranked_cases(c) if app.state.scored else {}
                 )
+                for actor, case in app.state.ranking.items():
+                    case.update(person(app.state.directory, actor))
                 app.state.cases = {} if app.state.scored else index(c)
                 app.state.summary = json.loads(
                     c.execute("select data from manifest").fetchone()[0]
@@ -94,7 +101,10 @@ def create_app(path=DB):
         return [
             case
             for case in app.state.ranking.values()
-            if match in case["actor"].casefold()
+            if (
+                match in case["actor"].casefold()
+                or match in (case["display_name"] or "").casefold()
+            )
             and (stage is None or stage in case["stages"])
         ][:limit]
 
@@ -148,7 +158,11 @@ def create_app(path=DB):
                 for row in investigation.score_range(c, actor, start, end)
                 for reason in investigation.day_reasons(row)
             ]
-            return {"actor": actor, **investigation.graph(c, reasons)}
+            return {
+                "actor": actor,
+                **person(app.state.directory, actor),
+                **investigation.graph(c, reasons, app.state.directory),
+            }
 
     @app.get("/v1/suspects")
     def suspects(q: str = ""):
@@ -156,6 +170,7 @@ def create_app(path=DB):
             return [
                 {
                     "actor": case["actor"],
+                    "display_name": case["display_name"],
                     "day": case["peak_day"],
                     "score": case["score"],
                     "signals": len(case["stages"]),
@@ -227,10 +242,13 @@ def create_app(path=DB):
                 events.update(investigation.evidence_events(c, case["reasons"]))
             return dict(
                 actor=actor,
+                **person(app.state.directory, actor),
                 days=days,
                 **case,
                 events=sorted(
-                    events.values(),
+                    describe_events(
+                        c, events.values(), app.state.directory, app.state.has_owners
+                    ),
                     key=lambda row: (row["ts"], row["source"], row["id"]),
                 ),
             )
@@ -241,13 +259,21 @@ def create_app(path=DB):
         case.pop("days")
         case["release"] = app.state.summary["release"]
         case["policy_version"] = app.state.summary["version"]
-        body = json.dumps(case, sort_keys=True, indent=2).encode()
+        try:
+            body, checksum = append_export(path.with_name("exports.log"), case)
+        except ChainError as exc:
+            raise HTTPException(
+                409, "Export log failed integrity verification"
+            ) from exc
+        except OSError as exc:
+            raise HTTPException(503, "Export log is unavailable") from exc
         return Response(
             body,
             media_type="application/json",
             headers={
                 "Content-Disposition": f'attachment; filename="case-{day}.json"',
-                "X-Checksum-SHA256": hashlib.sha256(body).hexdigest(),
+                "X-Checksum-SHA256": checksum,
+                "Cache-Control": "no-store",
             },
         )
 

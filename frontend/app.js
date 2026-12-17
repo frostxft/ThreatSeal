@@ -14,7 +14,7 @@ let leads = [],
   request = 0;
 function list() {
   const matches = leads.filter((l) =>
-    l.actor.toLowerCase().includes(search.value.trim().toLowerCase()),
+    [l.actor, l.display_name ?? ""].some((text) => text.toLowerCase().includes(search.value.trim().toLowerCase())),
   );
   byId("count").textContent = matches.length;
   queue.replaceChildren();
@@ -31,7 +31,8 @@ function list() {
     const button = el("button");
     button.append(
       el("strong", item.score + " pts"),
-      el("b", item.actor),
+      el("b", item.display_name ?? item.actor),
+      item.display_name ? el("small", item.actor) : document.createTextNode(""),
       el("small", item.reason),
       el("small", item.day + " · " + item.signals + (item.signals === 1 ? " signal" : " signals")),
     );
@@ -78,9 +79,10 @@ async function openCase(actor, day) {
         receipt.textContent = "Export failed. Please try again.";
       }
     };
-    head.append(el("h1", actor), selector, save);
+    head.append(el("h1", data.display_name ?? actor), selector, save);
     detail.replaceChildren(
       head,
+      el("small", data.display_name ? [actor, data.role, data.department].filter(Boolean).join(" · ") : ""),
       receipt,
       el(
         "p",
@@ -110,9 +112,9 @@ async function openCase(actor, day) {
         if (!hit && !context) continue;
         const row = el("article", null, hit ? "hit" : "");
         row.append(
-          el(hit ? "mark" : "b", e.source),
-          document.createTextNode("  " + e.detail),
+          el(hit ? "mark" : "b", e.summary ?? e.detail),
           el("small", e.ts.replace("T", " ") + " · " + e.pc),
+          el("small", [e.display_name, e.actor, e.source].filter(Boolean).join(" · ")),
           el("code", e.id),
         );
         events.append(row);

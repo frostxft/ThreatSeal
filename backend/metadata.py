@@ -14,12 +14,17 @@ def directory(c, folder, hashes):
  create table ldap(actor,month,role,department,team,supervisor,primary key(actor,month));
  create table users(actor primary key,role,department,team,supervisor,first_month,last_seen_month,leaver);
  """)
+    c.execute("create table employee_names(actor primary key, display_name)")
     names = {}
     paths = sorted((folder / "LDAP").glob("*.csv"))
     for path in paths:
         hashes["LDAP/" + path.stem] = hashlib.sha256(path.read_bytes()).hexdigest()
         with path.open(encoding="utf-8-sig") as f:
             rows = list(csv.DictReader(f))
+        c.executemany(
+            "insert or replace into employee_names values(?,?)",
+            ((r["user_id"], r["employee_name"]) for r in rows),
+        )
         names.update({r["employee_name"]: r["user_id"] for r in rows})
         c.executemany(
             "insert into ldap values(?,?,?,?,?,?)",

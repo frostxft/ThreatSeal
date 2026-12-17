@@ -35,6 +35,9 @@ class CaseAPI(unittest.TestCase):
                                         window_start,coverage,retrospective,primary key(actor,day));
                     create table daily(actor,day,vals,stats);
                     create table owners(pc,day,actor);
+                    insert into employee_names values('A','Alice Example'),('C','Cory Example');
+                    insert into users values('A','Analyst','Operations','T',null,'2009-12','2010-01',0);
+                    insert into users values('C','Manager','Operations','T',null,'2009-12','2010-01',0);
                     insert into owners values('P','2010-01-01','C');
                 """)
                 day = "2010-01-02"
@@ -89,7 +92,12 @@ class CaseAPI(unittest.TestCase):
                 chart = client.get("/v1/actors/A/series", params=params).json()
                 self.assertIsNone(chart["days"][0]["features"]["usb"]["own"])
                 graph = client.get("/v1/graph/A", params=params).json()
-                self.assertIn("actor:C", {n["id"] for n in graph["nodes"]})
+                nodes = {node["id"]: node for node in graph["nodes"]}
+                self.assertEqual(nodes["actor:C"]["display_name"], "Cory Example")
+                self.assertEqual(nodes["pc:P"]["usual_account_name"], "Cory Example")
+                self.assertEqual(
+                    client.get("/v1/cases?q=Alice").json()[0]["actor"], "A"
+                )
                 self.assertEqual(
                     client.get(
                         "/v1/graph/A", params={**params, "to": "2010-04-01"}
@@ -102,3 +110,6 @@ class CaseAPI(unittest.TestCase):
                 self.assertEqual(
                     [(e["id"], e["actor"]) for e in events], [("a", "A"), ("e", "C")]
                 )
+                self.assertEqual(events[0]["detail"], "Logon")
+                self.assertIn("Cory Example", events[0]["summary"])
+                self.assertEqual(events[1]["display_name"], "Cory Example")

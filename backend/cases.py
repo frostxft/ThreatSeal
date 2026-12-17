@@ -8,6 +8,7 @@ from typing import Annotated, Literal
 from fastapi import HTTPException, Query
 
 from .features import NAMES
+from .presentation import describe_events, person
 
 Stage = Literal["S0", "S1", "S2", "S3", "S4"]
 FromDate = Annotated[date, Query(alias="from")]
@@ -160,7 +161,7 @@ def series(conn, actor, start, end):
     return result
 
 
-def graph(conn, reasons):
+def graph(conn, reasons, directory):
     nodes = {}
     edges = defaultdict(list)
 
@@ -171,18 +172,27 @@ def graph(conn, reasons):
 
     def edge(src, dst, label, event):
         edges[src, dst, label].append(
-            {"ts": event["ts"], "ref": [event["source"], event["id"]]}
+            {
+                "ts": event["ts"],
+                "ref": [event["source"], event["id"]],
+                "summary": event["summary"],
+                "detail": event.get("detail"),
+                "usual_account": event["usual_account"],
+                "usual_account_name": event["usual_account_name"],
+            }
         )
 
-    for event in sorted(evidence_events(conn, reasons).values(), key=lambda e: e["ts"]):
-        actor = node("actor", event["actor"])
+    events = describe_events(
+        conn, evidence_events(conn, reasons).values(), directory, True
+    )
+    for event in sorted(events, key=lambda e: e["ts"]):
+        actor = node("actor", event["actor"], **person(directory, event["actor"]))
         pc = node("pc", event["pc"])
-        owner = conn.execute(
-            "select actor from owners where pc=? and day<? order by day desc limit 1",
-            (event["pc"], event["ts"][:10]),
-        ).fetchone()
-        if owner:
-            nodes[pc]["usual_account"] = owner[0]
+        if event["usual_account"]:
+            nodes[pc].update(
+                usual_account=event["usual_account"],
+                usual_account_name=event["usual_account_name"],
+            )
         edge(actor, pc, "recorded_on", event)
         if event["source"] in {"file", "device"}:
             obj = node(event["source"], event.get("detail") or event["action"])

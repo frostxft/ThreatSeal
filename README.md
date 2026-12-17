@@ -15,17 +15,32 @@ uv sync --locked --python 3.12
 CERT_DIR="$HOME/Downloads/ThreatSeal-CERT"
 tar -xjf "$CERT_DIR/r4.2.tar.bz2" -C "$CERT_DIR"
 uv run python -m backend.importer "$CERT_DIR/r4.2"
+uv run python -m backend.context "$CERT_DIR/r4.2"
+uv run python -m backend.features
+uv run python -m backend.scoring
+uv run python -m backend.benchmark "$CERT_DIR/answers.tar.bz2"
 uv run uvicorn backend.main:app --host 127.0.0.1 --port 8080
+```
+
+The importer writes .data/cert-v2.sqlite. The context command writes .data/context.sqlite for records linked to other accounts. For an existing v2 snapshot, run the following command to add LDAP names. It validates the LDAP source hashes before updating the database.
+
+```sh
+uv run python -m backend.presentation "$CERT_DIR/r4.2"
 ```
 
 Reopen [the desk](http://127.0.0.1:8080) with just the last command after the first import. [Interactive API docs](http://127.0.0.1:8080/docs) describe the local routes. The app has no user authentication. Keep it on loopback.
 
 ## Review a finding
 
-1. Search an account ID or start with the highest ranked day. The date chooser lists other days with signals.
-2. Check the points and supporting records. An external attachment adds 45, a removable media copy within ten minutes of a USB connection on the same PC adds 40, and both channels within an hour add 15. Recurring events add evidence without repeating the points. Points are a priority score, not a probability.
-3. Inspect the destination domain, times and workstation. A matching time does not establish that the same document left by both channels. Web history provides context only.
-4. Choose **Export case**. Save the displayed checksum separately. Run `shasum -a 256 path/to/case.json` and compare the full value. This checks for changes since export. It cannot authenticate the original logs.
+1. Search by name or account ID. Pick a day and select a reason to highlight the underlying evidence.
+2. Read the event summaries, then compare the timestamps, account and workstation. Show all activity adds surrounding rows.
+3. Export a case. Save the latest digest separately. Each export contains the previous digest, and the local chain lives in ignored .data/exports.log.
+
+```sh
+uv run python -m backend.exports --expected-head YOUR_SAVED_LATEST_SHA256 path/to/first.json path/to/second.json
+```
+
+The verifier checks the saved file bytes and log links. Supplying the separately saved latest digest also detects log truncation or replacement.
 
 ## Reproduce the comparison
 
@@ -35,9 +50,7 @@ uv run ruff check backend tests
 uv run python -m backend.benchmark "$CERT_DIR/answers.tar.bz2"
 ```
 
-The importer orders account IDs by SHA-256 of the seed `cp1` followed by the ID. It selects the first ten scenario accounts and ninety background accounts separately and keeps their complete histories. Labels determine cohort membership and evaluation only. Test fixtures never populate the demo.
-
-The dashboard uses explainable rules. The separate benchmark compares rules, Isolation Forest, a neural autoencoder and two blends over a chronological 60/20/20 split. A hit means a top-five account had a labeled interval overlapping the period. This measures account retrieval, not exact event attribution. The small enriched cohort cannot estimate performance in a real organization.
+The cohort contains all 70 scenario accounts and 230 background accounts in seeded hash order. Full histories feed the causal baselines. Answers determine cohort membership and evaluation. The strongest daily self-baseline score ranks accounts, and campaign stages organize evidence. See the [benchmark](docs/RESULTS.md) and [API contract](docs/API.md).
 
 ## Frontend handoff
 

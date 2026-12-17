@@ -2,32 +2,50 @@
 
 ## Checkpoint 1 · Who leaked the data?
 
-The memo asks investigators to identify potential leaks and follow the evidence. ThreatSeal ranks account activity and ties every reason to records the reviewer can inspect and export.
+**Requirement** · Identify possible leaks and show the supporting records.
 
-**Decision.** Keep review separate from enforcement. An account ID alone cannot identify the operator. A web visit alone does not establish an upload. Preserve the evidence needed for a human decision and avoid collecting message bodies in the snapshot.
+**Conflict** · Routine USB and mail activity dominated the old queue. The July 15 walkthrough had no exact answer events.
 
-**How to review.** Follow the [local setup](README.md), choose an account and switch between evidence and surrounding activity. Export a case and compare the saved checksum before and after editing a copy.
+**Revision** · Rank prior self-baseline deviations, show campaign stages, and link case exports by checksum. Replace the July 15 walkthrough with July 13 and 20.
 
-**Scope.** The demo covers historical CERT activity. No production latency, false positive guarantee or chain of custody is claimed. The account review workflow supports SDG 16 through traceable decisions.
+**SDGs** · SDG 9 supports resilient investigation tools, SDG 12 supports accountable information handling, and SDG 16 supports traceable decisions.
 
-## Reproduced on CERT r4.2
+## Walkthroughs
 
-The snapshot spans 2 January 2010 through 16 May 2011. All five sources imported with zero rejected rows. The 100 accounts produced 3,230,876 events across 32,350 active account days. The first 20,567 account days covered all 100 accounts and supplied the training observations. The full-history queue contains 81 accounts with at least one signal.
+The event rows below match the CERT answer files by source and ID. Times use CERT source time. Open each investigation to see the original records, then open the baseline and graph JSON to trace the signal.
 
-For a walkthrough, search **RKD0604** and open **15 July 2010**. In source time, a USB device connects at 20:57:41, the file log records a ZIP copy at 20:59:31, and the device disconnects at 20:59:43. Use Show all activity to see the disconnect. This example was selected for demonstration from a labeled interval. The account's email evidence does not establish that the ZIP was sent by email.
+### 1. Rebecca Kelsie Daugherty (RKD0604) · Scenario 1
 
-### Ranking results
+- **July 13, 2010.** Logged onto PC-9379 at 20:04:53, connected USB at 20:59:18, visited wikileaks.org at 21:05:28, and disconnected USB at 21:08:04.
+- **July 20, 2010.** Logged on at 00:59:18, connected USB at 03:10:32, visited wikileaks.org at 03:18:53, disconnected at 03:30:30, and logged off at 03:36:55.
+- **Stages and baseline.** S3 links the USB session to the visit on both days. July 20 adds S1 for unusual web volume. Both days recorded one after-hours USB connection and one leak-site visit, against medians of zero. There were no file copies on either day. A visit alone cannot establish an upload. Last LDAP snapshot was July 2010.
 
-The validation period ran from 29 October 2010 through 5 February 2011 with 88 active accounts. The test period ran from 6 February through 16 May 2011 with 85 active accounts. Each contained two labeled accounts. Every variant retrieved zero of the two in validation, so the predefined tie break kept rules for the desk.
+[July 13 investigation](http://127.0.0.1:8080/?actor=RKD0604&day=2010-07-13) · [July 20 investigation](http://127.0.0.1:8080/?actor=RKD0604&day=2010-07-20) · [Stages](http://127.0.0.1:8080/v1/cases/RKD0604) · [Baselines](http://127.0.0.1:8080/v1/actors/RKD0604/series?from=2010-07-13&to=2010-07-20) · [Graph](http://127.0.0.1:8080/v1/graph/RKD0604?from=2010-07-13&to=2010-07-20)
 
-| Method | Test hits in first five | Precision at 5 | Recall at 5 |
-| --- | ---: | ---: | ---: |
-| Rules | 0 | 0% | 0% |
-| Isolation Forest | 1 | 20% | 50% |
-| Neural autoencoder | 1 | 20% | 50% |
-| Rules plus forest | 0 | 0% | 0% |
-| Rules plus autoencoder | 0 | 0% | 0% |
+### 2. Troy Nicolas Molina (TNM0961) · Scenario 2
 
-Both standalone models retrieved the same labeled account. The autoencoder converged. These are account-level results. They do not establish which individual events belong to a scenario. Both periods are too small for reliable model selection.
+- **October 15, 2010.** Visited Raytheon at 08:20:24 and Harris at 10:54:38. Seven job-related visits that day compared with a prior median of zero.
+- **October 20 and November 3.** An email to HP at 07:36:32 on October 20 carried one attachment. On November 3, emails to HP at 13:33:47 and 16:11:22 carried one and two attachments. The November 3 S0 precursor shows nine job-related visits against a median of one. Competitor status comes from the configured policy.
+- **December 9.** S3 recorded seven USB connections versus a median of two. The first was at 09:39:35 and the last disconnection was at 16:05:04, on PC-2030. The file count was two, equal to the median, and the answers contain no file-copy rows for this scenario account. LDAP last observed the account in November, with recorded activity continuing in December.
+- **Review.** Open the campaign for S0, then jump to the December 9 investigation. This day is outside the automatically chosen window around the highest self-baseline day.
 
-The first rules result, ATP0662, had 1,273 removable copies over the full snapshot. High routine use can produce maximum points. An exploratory change that prioritized copies above the account's prior 30-day average by four standard deviations still retrieved zero labeled accounts in the first five. We retained the original scoring. Treat this as an evidence browser with a broad review queue. A new cohort is needed to validate future ranking changes.
+[November 3 investigation](http://127.0.0.1:8080/?actor=TNM0961&day=2010-11-03) · [December 9 investigation](http://127.0.0.1:8080/?actor=TNM0961&day=2010-12-09) · [Stages](http://127.0.0.1:8080/v1/cases/TNM0961) · [Baselines](http://127.0.0.1:8080/v1/actors/TNM0961/series?from=2010-10-15&to=2010-12-09) · [Graph](http://127.0.0.1:8080/v1/graph/TNM0961?from=2010-10-15&to=2010-12-09)
+
+### 3. Jacqueline Latifah Miles (JLM0364) → Francis Brian Armstrong (FBA0348) · Scenario 3
+
+- **April 28, 2011.** S1 records a visit to www.actualkeylogger.com at 15:10:02. USB connected on PC-3791 at 16:03:12, and the file log shows a copy of 7ESLQOMY.exe at 16:06:52. Miles logged onto PC-8486, Armstrong’s usual workstation, at 20:40:04. USB connected there at 20:42:54. The logs establish visits and copies. They do not show an installation. Miles had seven monitoring-tool visits and one removable copy, both against medians of zero.
+- **April 29.** Miles logged onto PC-8486 at 19:37:08 and logged off at 19:47:48. Armstrong’s account logged on at 19:56:47. The email log recorded a six-recipient message under Armstrong’s account at 20:01:45. S4 flags possible credential misuse. Miles had one such sequence against a prior median of zero. The actor behind the Armstrong login and message remains unconfirmed.
+
+[April 28 investigation](http://127.0.0.1:8080/?actor=JLM0364&day=2011-04-28) · [April 29 investigation](http://127.0.0.1:8080/?actor=JLM0364&day=2011-04-29) · [Stages](http://127.0.0.1:8080/v1/cases/JLM0364) · [Baselines](http://127.0.0.1:8080/v1/actors/JLM0364/series?from=2011-04-28&to=2011-04-29) · [Graph](http://127.0.0.1:8080/v1/graph/JLM0364?from=2011-04-28&to=2011-04-29)
+
+## Benchmark and limits
+
+| Test method | Day ROC-AUC | Account precision at 10 | Scenario 1 / 2 / 3 recall at 20 |
+| --- | ---: | ---: | --- |
+| Original rules | 0.525 | 0% | 0% / 0% / 0% |
+| Self baseline | 0.913 | 60% | 75% / 50% / 100% |
+| Validation-selected campaign hybrid | 0.812 | 20% | 25% / 12.5% / 0% |
+
+The comparison used 300 complete synthetic histories and 9,396,169 events. Test contained 13 labeled accounts, including one for scenario 3. We selected peak_self_baseline for the app after inspecting the benchmark readout. A fresh holdout is needed to validate that choice. See [results and false positives](docs/RESULTS.md).
+
+Export two cases to demonstrate the checksum link. Save the latest digest separately and follow the [verification steps](README.md).

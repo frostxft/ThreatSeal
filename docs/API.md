@@ -76,3 +76,11 @@ An abbreviated graph response shows a logged connection between an account and w
   }]
 }
 ```
+
+## Display metadata and export chain
+
+Case summaries, case detail, investigations and graphs include display_name, role and department from the latest available LDAP record. The existing actor and dept fields retain their meanings. Unknown values are null. Case search matches IDs or names.
+
+Investigation events include a plain-English summary alongside their existing id and detail. Workstation observations include usual_account and usual_account_name where available from prior logons. Graph observations preserve the original [source, id] pair and include the event summary and detail.
+
+Successful exports append a digest record to the local log. The prev_export_sha256 field links each export to its predecessor. The first export uses null. Repeated requests for the same case include different predecessors. X-Checksum-SHA256 hashes the exact bytes sent. A broken log returns 409 and an unavailable log returns 503.
