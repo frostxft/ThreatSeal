@@ -289,6 +289,16 @@
   text-decoration: underline;
   background: #edf3ff;
 }
+.apisec-quarantine-btn {
+  background: #991b1b;
+  color: #fff;
+  border-color: #991b1b;
+  font-weight: 600;
+}
+.apisec-quarantine-btn[data-active="1"] {
+  background: #166534;
+  border-color: #166534;
+}
 #api-sec-view label {
   display: block;
   font-weight: 600;

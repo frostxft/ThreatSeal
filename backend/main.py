@@ -7,6 +7,7 @@ from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.staticfiles import StaticFiles
 
 from . import cases as investigation
+from .api_sec.router import AuthorizeRequest
 from .api_sec.router import make_router as make_api_sec_router
 from .detector import index
 from .exports import ChainError, append_export, digest, read_chain, verify_bytes
@@ -85,10 +86,14 @@ def create_app(path=DB):
         email_router, get_actor_email_alerts = make_router(path, connect, POLICY)
         app.include_router(email_router)
     if POLICY.api_sec.enabled:
-        api_sec_router, get_actor_api_alerts = make_api_sec_router(
-            path, connect, POLICY
+        api_sec_router, get_actor_api_alerts, authorize_api_request = (
+            make_api_sec_router(path, connect, POLICY)
         )
         app.include_router(api_sec_router)
+
+        @app.post("/v1/authorize", tags=["API Security"])
+        def authorize(payload: AuthorizeRequest):
+            return authorize_api_request(payload)
 
     @app.get("/v1/summary")
     def summary():

@@ -61,6 +61,13 @@ create table if not exists sensitive_files (
     description text not null default '',
     created_at text not null
 );
+
+create table if not exists quarantined_actors (
+    actor text primary key,
+    reason text not null,
+    quarantined_at text not null,
+    active integer not null default 1
+);
 """
 
 
@@ -308,6 +315,65 @@ class ApiSecStore:
             conn.commit()
         return int(alerts_deleted)
 
+    def is_quarantined(self, actor: str) -> dict | None:
+        key = actor.strip().upper()
+        with self._lock, closing(self._connect()) as conn:
+            row = conn.execute(
+                "select actor, reason, quarantined_at, active from quarantined_actors where actor = ? and active = 1",
+                (key,),
+            ).fetchone()
+        if not row:
+            return None
+        return {
+            "actor": row["actor"],
+            "reason": row["reason"],
+            "quarantined_at": row["quarantined_at"],
+            "active": True,
+        }
+
+    def list_quarantined(self) -> list[dict]:
+        with self._lock, closing(self._connect()) as conn:
+            rows = conn.execute(
+                "select actor, reason, quarantined_at, active from quarantined_actors where active = 1 order by quarantined_at desc"
+            ).fetchall()
+        return [
+            {
+                "actor": r["actor"],
+                "reason": r["reason"],
+                "quarantined_at": r["quarantined_at"],
+                "active": bool(r["active"]),
+            }
+            for r in rows
+        ]
+
+    def set_quarantine(self, actor: str, reason: str) -> dict:
+        key = actor.strip().upper()
+        now = utc_now_iso()
+        with self._lock, closing(self._connect()) as conn:
+            conn.execute(
+                """
+                insert into quarantined_actors (actor, reason, quarantined_at, active)
+                values (?, ?, ?, 1)
+                on conflict(actor) do update set
+                    reason = excluded.reason,
+                    quarantined_at = excluded.quarantined_at,
+                    active = 1
+                """,
+                (key, reason.strip() or "Quarantined by analyst", now),
+            )
+            conn.commit()
+        return {"actor": key, "reason": reason.strip() or "Quarantined by analyst", "quarantined_at": now, "active": True}
+
+    def release_quarantine(self, actor: str) -> bool:
+        key = actor.strip().upper()
+        with self._lock, closing(self._connect()) as conn:
+            changed = conn.execute(
+                "update quarantined_actors set active = 0 where actor = ? and active = 1",
+                (key,),
+            ).rowcount
+            conn.commit()
+        return changed > 0
+
     def summary(self) -> dict:
         with self._lock, closing(self._connect()) as conn:
             total_events = conn.execute("select count(*) from api_events").fetchone()[0]
@@ -316,6 +382,9 @@ class ApiSecStore:
             ).fetchall()
             registered_hashes = conn.execute(
                 "select count(*) from sensitive_files"
+            ).fetchone()[0]
+            quarantined_count = conn.execute(
+                "select count(*) from quarantined_actors where active = 1"
             ).fetchone()[0]
 
         verdicts = Counter({"high": 0, "medium": 0, "low": 0})
@@ -343,5 +412,6 @@ class ApiSecStore:
             "simulated_alerts": simulated,
             "live_alerts": total_alerts - simulated,
             "registered_hashes": registered_hashes,
+            "quarantined_count": quarantined_count,
             "latest_ts": latest_ts,
         }

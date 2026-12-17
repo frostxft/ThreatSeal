@@ -62,3 +62,4 @@ phishing:
 
 api_sec:
   enabled: true
+  enforcement_mode: enforce

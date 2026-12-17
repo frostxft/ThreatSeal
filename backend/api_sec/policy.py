@@ -2,6 +2,7 @@
 
 import hashlib
 import re
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -124,6 +125,7 @@ class ApiSecPolicy(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
     enabled: bool = True
+    enforcement_mode: Literal["monitor", "enforce"] = "enforce"
     enum_window_seconds: int = Field(default=60, gt=0)
     enum_unique_threshold: int = Field(default=5, ge=1)
     sequential_min_run: int = Field(default=4, ge=2)

@@ -5,6 +5,7 @@ from __future__ import annotations
 from contextlib import closing
 from pathlib import Path
 from threading import Lock
+from time import perf_counter
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request
@@ -16,7 +17,7 @@ from backend.presentation import identities
 from .analyzer import analyze_event, format_raw_http, parse_raw_http
 from .file_hash import hash_bytes, normalize_hash
 from .generator import SCENARIOS, generate_scenario
-from .models import ApiEvent
+from .models import ApiEvent, utc_now_iso
 from .policy import SensitiveFile
 from .store import ApiSecStore
 
@@ -73,6 +74,31 @@ class GenerateRequest(BaseModel):
     scenario: str = Field(min_length=1, max_length=64)
     actor: str = Field(default="JLM0364", min_length=1, max_length=64)
     record: bool = True
+
+
+class AuthorizeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    actor: str = Field(min_length=1, max_length=64)
+    action: str = Field(default="read", min_length=1, max_length=32)
+    endpoint: str = Field(min_length=1, max_length=512)
+    method: str = Field(default="GET", min_length=1, max_length=16)
+    object_id: str | None = None
+    token_owner: str | None = None
+    object_owner: str | None = None
+    device_fingerprint: str | None = None
+    file_hash: str | None = None
+    file_name: str | None = None
+    tenant_id: str | None = None
+    object_tenant_id: str | None = None
+    source_ip: str | None = None
+    user_agent: str | None = None
+    synthetic: bool = False
+    record: bool = True
+
+
+class QuarantineRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    reason: str = Field(default="Quarantined by analyst", min_length=1, max_length=256)
 
 
 class HashCheckRequest(BaseModel):
@@ -329,4 +355,101 @@ def make_router(cert_db_path, connect_cert, policy):
             "renamed": renamed,
         }
 
-    return router, get_actor_api_alerts
+    def authorize_request(payload: AuthorizeRequest) -> dict:
+        started = perf_counter()
+        store = get_store()
+        actor = payload.actor.strip().upper()
+        quarantine = store.is_quarantined(actor)
+        event = _with_raw_http(
+            ApiEvent(
+                ts=utc_now_iso(),
+                actor=actor,
+                method=payload.method,
+                endpoint=payload.endpoint,
+                object_id=payload.object_id,
+                token_owner=(payload.token_owner or actor).strip().upper(),
+                object_owner=payload.object_owner.strip().upper()
+                if payload.object_owner
+                else None,
+                status=403 if quarantine else 200,
+                device_fingerprint=payload.device_fingerprint,
+                file_hash=payload.file_hash,
+                file_name=payload.file_name,
+                source_ip=payload.source_ip,
+                user_agent=payload.user_agent,
+                tenant_id=payload.tenant_id,
+                object_tenant_id=payload.object_tenant_id,
+                synthetic=payload.synthetic,
+                scenario="sidecar_authorize",
+            )
+        )
+        history = store.recent_events(limit=500)
+        alert = analyze_event(
+            event, history, policy.api_sec, store.registry(), directory()
+        )
+        mode = policy.api_sec.enforcement_mode
+        blocking_codes = {
+            "bola_owner_mismatch",
+            "bola_cross_tenant",
+            "sensitive_file_hash",
+        }
+        policy_violation = alert["verdict"] == "high" or any(
+            r.get("code") in blocking_codes for r in alert.get("reasons", [])
+        )
+        if quarantine:
+            allowed = False
+            decision = "deny"
+            reason = f"Access blocked: {actor} is quarantined ({quarantine['reason']})."
+            alert["verdict"] = "high"
+            alert["score"] = 100
+            alert["top_reason"] = reason
+        elif policy_violation:
+            if mode == "enforce":
+                allowed = False
+                decision = "deny"
+                event = event.model_copy(update={"status": 403})
+                event = event.model_copy(update={"raw_http": format_raw_http(event)})
+                alert["status"] = 403
+            else:
+                allowed = True
+                decision = "allow_monitored"
+            reason = alert["top_reason"] or "API security policy violation."
+        else:
+            allowed = True
+            decision = "allow"
+            reason = alert["top_reason"] or "Authorized by ThreatSeal policy."
+
+        if payload.record:
+            store.record(event, alert)
+
+        return {
+            "allowed": allowed,
+            "decision": decision,
+            "enforcement_mode": mode,
+            "quarantined": quarantine is not None,
+            "verdict": alert["verdict"],
+            "score": alert["score"],
+            "reason": reason,
+            "reasons": alert["reasons"],
+            "alert_id": alert["id"] if payload.record else None,
+            "latency_ms": round((perf_counter() - started) * 1000, 2),
+        }
+
+    @router.post("/authorize")
+    def authorize(payload: AuthorizeRequest):
+        return authorize_request(payload)
+
+    @router.get("/quarantine")
+    def list_quarantine():
+        return get_store().list_quarantined()
+
+    @router.post("/quarantine/{actor}")
+    def quarantine_actor(actor: str, payload: QuarantineRequest | None = None):
+        reason = payload.reason if payload else "Quarantined by analyst"
+        return get_store().set_quarantine(actor, reason)
+
+    @router.delete("/quarantine/{actor}")
+    def release_actor(actor: str):
+        return {"actor": actor.strip().upper(), "released": get_store().release_quarantine(actor)}
+
+    return router, get_actor_api_alerts, authorize_request

@@ -264,11 +264,44 @@ function init() {
     ].filter(Boolean);
     add(inspectionEl, "p", metaParts.join(" · "), "apisec-meta");
 
+    const actRow = add(inspectionEl, "div", "", "apisec-actions");
     if (typeof item.linked_case_url === "string" && item.linked_case_url.startsWith("/?actor=")) {
-      const link = add(inspectionEl, "a", "Open linked investigation", "apisec-case-link");
+      const link = add(actRow, "a", "Open linked investigation", "apisec-case-link");
       link.href = item.linked_actor
         ? "/?actor=" + encodeURIComponent(item.linked_actor)
         : item.linked_case_url.split("&")[0];
+    }
+    if (item.actor && item.actor !== "unknown") {
+      const qBtn = add(actRow, "button", "Cut access (Quarantine)", "apisec-quarantine-btn");
+      qBtn.type = "button";
+      api("/quarantine")
+        .then((list) => {
+          const active = Array.isArray(list) && list.some((q) => q.actor === item.actor);
+          qBtn.dataset.active = active ? "1" : "0";
+          qBtn.textContent = active ? "Release quarantine" : "Cut access (Quarantine)";
+        })
+        .catch(() => {});
+      qBtn.addEventListener("click", async () => {
+        qBtn.disabled = true;
+        try {
+          if (qBtn.dataset.active === "1") {
+            await api("/quarantine/" + encodeURIComponent(item.actor), { method: "DELETE" });
+            qBtn.dataset.active = "0";
+            qBtn.textContent = "Cut access (Quarantine)";
+          } else {
+            await api("/quarantine/" + encodeURIComponent(item.actor), {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ reason: item.top_reason || "Quarantined from API alert" }),
+            });
+            qBtn.dataset.active = "1";
+            qBtn.textContent = "Release quarantine";
+          }
+          await refreshSummary();
+        } finally {
+          qBtn.disabled = false;
+        }
+      });
     }
 
     if (item.matched_file) {
@@ -330,6 +363,7 @@ function init() {
       low + " low",
     ];
     if (hashes !== undefined) parts.push(hashes + " protected file hashes");
+    if (data.quarantined_count) parts.push(data.quarantined_count + " quarantined");
     if (data.scenario_count !== undefined) parts.push(data.scenario_count + " scenarios");
     return parts.join(" · ");
   }
