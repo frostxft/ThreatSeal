@@ -1,0 +1,304 @@
+#api-sec-view {
+  padding-bottom: 2rem;
+}
+.apisec-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.apisec-header h1 {
+  margin: 0;
+}
+.apisec-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+#apisec-sim-btn[aria-pressed="true"],
+#apisec-check-btn[aria-pressed="true"],
+#apisec-alerts button[aria-pressed="true"] {
+  background: #172d31;
+  color: #fff;
+  border-color: #172d31;
+}
+#apisec-alerts button[aria-pressed="true"] strong,
+#apisec-alerts button[aria-pressed="true"] b {
+  color: #fff;
+}
+#apisec-alerts button[aria-pressed="true"] small {
+  color: #d6e2e4;
+}
+#apisec-alerts button[aria-pressed="true"] .apisec-pill {
+  background: #2b4a50;
+  color: #fff;
+}
+#apisec-alerts button[aria-pressed="true"] .apisec-pill.high {
+  background: #8f2d22;
+  color: #fff;
+}
+#apisec-alerts button[aria-pressed="true"] .apisec-pill.medium {
+  background: #7a5800;
+  color: #fff;
+}
+#apisec-summary {
+  margin: 0.65rem 0 0;
+  color: #50617a;
+  font-size: 0.95rem;
+}
+.apisec-layout {
+  display: grid;
+  grid-template-columns: minmax(220px, 0.78fr) minmax(0, 1.22fr);
+  gap: 1rem;
+  margin-top: 1rem;
+}
+.apisec-panel {
+  border: 1px solid #a8b7b7;
+  border-radius: 8px;
+  background: #fff;
+  padding: 1rem;
+  min-width: 0;
+}
+.apisec-panel > h2 {
+  margin-bottom: 0.6rem;
+}
+#api-sec-view section {
+  padding: 0.25rem 0 1rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.apisec-placeholder {
+  color: #526266;
+}
+.apisec-filter {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+  flex-wrap: wrap;
+}
+#apisec-alerts {
+  max-height: 36rem;
+  overflow: auto;
+}
+#apisec-alerts button,
+.apisec-sim-results button {
+  display: block;
+  text-align: left;
+  width: 100%;
+  margin-bottom: 0.4rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#apisec-alerts button strong,
+.apisec-sim-results button strong {
+  float: none;
+  color: inherit;
+}
+.apisec-row-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+.apisec-pills {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin: 0.3rem 0;
+}
+.apisec-pill {
+  display: inline-block;
+  border-radius: 999px;
+  padding: 0.1rem 0.55rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  background: #e5eeee;
+  color: #193239;
+}
+.apisec-pill.high {
+  background: #f9d9d4;
+  color: #6d2118;
+}
+.apisec-pill.medium {
+  background: #f8ebc5;
+  color: #503900;
+}
+.apisec-pill.low {
+  background: #dceee2;
+  color: #1b4d2e;
+}
+.apisec-meta {
+  color: #50617a;
+  font-size: 0.9rem;
+  margin: 0.35rem 0 0.75rem;
+  overflow-wrap: anywhere;
+}
+.apisec-reasons {
+  list-style: none;
+  padding: 0;
+  margin: 0.75rem 0 1rem;
+}
+.apisec-reasons li {
+  border: 1px solid #dae1ec;
+  border-radius: 6px;
+  padding: 0.65rem 0.8rem;
+  margin-bottom: 0.5rem;
+  background: #f8fafc;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.apisec-reasons li strong {
+  float: none;
+  color: #122338;
+  margin-right: 0.4rem;
+}
+.apisec-reasons li p {
+  margin: 0.25rem 0 0;
+  font-size: 0.92rem;
+}
+.apisec-hash-card {
+  border: 1px solid #d98276;
+  border-left: 4px solid #8f2d22;
+  border-radius: 6px;
+  background: #fdf3f1;
+  padding: 0.75rem 0.9rem;
+  margin: 0.75rem 0 1rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.apisec-hash-card.clean {
+  border-color: #9ec5ab;
+  border-left-color: #1b4d2e;
+  background: #f2f9f4;
+}
+.apisec-hash-card h3 {
+  margin: 0 0 0.3rem;
+  font-size: 1rem;
+  color: #6d2118;
+}
+.apisec-hash-card.clean h3 {
+  color: #1b4d2e;
+}
+.apisec-hash-card p {
+  margin: 0.2rem 0;
+  font-size: 0.9rem;
+  color: #2b3a4a;
+}
+.apisec-pre {
+  background: #172d31;
+  color: #e9f1f2;
+  padding: 0.75rem 0.9rem;
+  border-radius: 6px;
+  font: 0.82rem/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0.5rem 0 1rem;
+}
+.apisec-case-link {
+  display: inline-block;
+  margin: 0.4rem 0 0.85rem;
+  text-decoration: none;
+  font-weight: 600;
+  color: #1446cb;
+  border-color: #1446cb;
+}
+.apisec-case-link:hover,
+.apisec-case-link:focus-visible {
+  text-decoration: underline;
+  background: #edf3ff;
+}
+#api-sec-view label {
+  display: block;
+  font-weight: 600;
+  font-size: 0.9rem;
+  margin-top: 0.65rem;
+}
+#api-sec-view input[type="text"],
+#api-sec-view input[type="file"],
+#api-sec-view textarea,
+#api-sec-view select {
+  display: block;
+  width: 100%;
+  margin: 0.3rem 0 0.65rem;
+  padding: 0.55rem 0.65rem;
+  font: inherit;
+  border: 1px solid #bcc8d9;
+  border-radius: 6px;
+  background: #fff;
+  min-width: 0;
+}
+#apisec-verdict {
+  display: inline-block;
+  width: auto;
+  margin: 0;
+}
+#api-sec-view textarea {
+  font: 0.84rem/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+  resize: vertical;
+}
+.apisec-checkbox {
+  display: flex !important;
+  align-items: center;
+  gap: 0.45rem;
+  font-weight: 400 !important;
+  margin: 0.4rem 0 0.75rem;
+  cursor: pointer;
+}
+.apisec-checkbox input[type="checkbox"] {
+  width: auto;
+  margin: 0;
+}
+.apisec-divider {
+  border: 0;
+  border-top: 1px solid #dae1ec;
+  margin: 1.25rem 0;
+}
+.apisec-table-wrap {
+  overflow-x: auto;
+  margin-top: 0.5rem;
+}
+.apisec-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+.apisec-table th,
+.apisec-table td {
+  text-align: left;
+  padding: 0.45rem 0.5rem;
+  border-bottom: 1px solid #dae1ec;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.apisec-table th {
+  color: #50617a;
+  font-weight: 600;
+}
+.apisec-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.8rem;
+}
+.apisec-sim-results {
+  margin-top: 0.75rem;
+}
+.apisec-desc {
+  font-size: 0.9rem;
+  color: #50617a;
+  margin: -0.35rem 0 0.65rem;
+}
+@media (max-width: 760px) {
+  .apisec-layout {
+    grid-template-columns: 1fr;
+  }
+  #api-sec-view section {
+    border-top: 0;
+    padding: 0.25rem 0 0.5rem;
+  }
+  #apisec-alerts {
+    max-height: 22rem;
+  }
+}
