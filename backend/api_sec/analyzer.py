@@ -425,7 +425,7 @@ def analyze_event(
     display_name = (directory or {}).get(event.actor, {}).get("display_name")
     linked_actor = event.actor if event.actor and event.actor != "unknown" else None
     linked_case_url = (
-        "/?" + urlencode({"actor": linked_actor, "day": event.ts[:10]})
+        "/?" + urlencode({"actor": linked_actor})
         if linked_actor and directory and linked_actor in directory
         else None
     )

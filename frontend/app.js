@@ -116,7 +116,12 @@ async function openCase(actor, day) {
         receipt.textContent = "Export failed. Please try again.";
       }
     };
-    head.append(save);
+    const simBtn = el("button", "Simulate API");
+    simBtn.type = "button";
+    simBtn.onclick = () => {
+      location.href = "/?view=api&sim_actor=" + encodeURIComponent(actor);
+    };
+    head.append(simBtn, save);
     detail.replaceChildren(
       head,
       el("small", data.display_name ? [actor, data.role, data.department].filter(Boolean).join(" · ") : ""),
@@ -207,10 +212,17 @@ try {
     list();
     const params = new URLSearchParams(location.search);
     const match = leads.find((l) => l.actor === params.get("actor"));
+    const requestedDay = params.get("day");
+    const minDay = summary.start.slice(0, 10);
+    const maxDay = summary.end.slice(0, 10);
+    const validDay =
+      requestedDay && requestedDay >= minDay && requestedDay <= maxDay
+        ? requestedDay
+        : null;
     if (leads.length)
       await openCase(
         (match || leads[0]).actor,
-        (match && params.get("day")) || (match || leads[0]).day,
+        (match && validDay) || (match || leads[0]).day,
       );
   }
 } catch (error) {
