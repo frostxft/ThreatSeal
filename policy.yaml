@@ -24,14 +24,14 @@ weights: {S0: 0.8, S1: 1.2, S2: 1.0, S3: 1.5, S4: 1.4}
 phishing:
   enabled: true
   protected_domains: [microsoft.com, office.com]
-  brand_keywords: [DTAA, IT Support, HR, Security]
+  brand_keywords: [DTAA, IT Support, HR, Security, Microsoft, Microsoft 365, Office 365]
   vip_roles: [Manager, Director, ITAdmin, VP, CEO, President]
   free_webmail: [gmail.com, outlook.com, yahoo.com, proton.me]
   shorteners: [bit.ly, t.co, tinyurl.com, is.gd]
   risky_extensions: [.exe, .zip, .scr, .js, .iso, .html, .docm]
   lookalike_max_distance: 2
-  urgency_keywords: [urgent, immediate action, final warning, act now]
-  credential_keywords: [verify credentials, password reset, sign in, confirm password]
+  urgency_keywords: [urgent, immediate action, final warning, act now, action required, expires in, within 24 hours, avoid losing access]
+  credential_keywords: [verify credentials, password reset, sign in, confirm password, confirm your current credentials, current credentials, keep current password, password expires]
   financial_keywords: [wire transfer, change bank details, payment reroute, invoice]
   weights:
     multiple_from: 45
@@ -50,6 +50,7 @@ phishing:
     financial: 21
     masked_link: 42
     link_lookalike: 35
+    suspicious_link: 28
     literal_link: 25
     short_link: 14
     risky_file: 36

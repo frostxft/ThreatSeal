@@ -127,6 +127,26 @@ def score_email(email, policy, ldap_users, history_ctx=None):
                 "A shortened link conceals the final destination.",
                 item,
             )
+        if not any(within(host, org) for org in policy.internal) and (
+            item.get("scheme") == "http"
+            or any(
+                tok in host
+                for tok in (
+                    "login",
+                    "verify",
+                    "signin",
+                    "password",
+                    "security-check",
+                    "webmail",
+                )
+            )
+        ):
+            add(
+                "suspicious_link",
+                "lure_content",
+                "External link uses unencrypted HTTP or a login/verification hostname.",
+                item,
+            )
     suspicious = [
         name
         for name in email["attachments"]

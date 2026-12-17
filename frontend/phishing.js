@@ -152,6 +152,11 @@ function plainEmailReason(r) {
       return { title: "Dangerous script or data link", detail: "Contains a link that tries to run script/data instead of opening a web page." };
     case "link_lookalike":
       return { title: "Link mimics a real website", detail: ev.host ? `Links to “${ev.host}”, which resembles a protected domain.` : r.explanation };
+    case "suspicious_link":
+      return {
+        title: "Unencrypted or login-themed external link",
+        detail: ev.url ? `Links to ${ev.url} (unencrypted HTTP or login/verification domain).` : r.explanation,
+      };
     case "literal_link":
       return { title: "Link uses a raw IP address", detail: ev.host ? `Points to ${ev.host} instead of a normal domain name.` : r.explanation };
     case "short_link":

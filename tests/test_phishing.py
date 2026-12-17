@@ -92,6 +92,26 @@ https://[::1]/
         self.assertGreater(min(values["malicious"]), max(values["benign"]))
 
 
+    def test_m365_credential_expiry_phish_scores_high(self):
+        raw = (
+            "From: Microsoft 365 Support <admin@m365-security-check.example>\n"
+            "Subject: Action Required: Your password expires in 24 hours\n\n"
+            "Dear user,\n"
+            "Your account password is set to expire within 24 hours. To avoid losing "
+            "access to email and files, confirm your current credentials below:\n"
+            "[Keep Current Password] -> http://login-verify.example\n"
+        )
+        result = scored(raw_eml=raw)
+        self.assertEqual(result["verdict"], "high")
+        self.assertGreaterEqual(result["score"], 65)
+        codes = {r["code"] for r in result["reasons"]}
+        self.assertTrue(
+            {"brand_external", "urgency", "credentials", "suspicious_link"}.issubset(
+                codes
+            )
+        )
+
+
 class PhishingAPI(unittest.TestCase):
     def test_api_and_policy_gate(self):
         with TemporaryDirectory() as tmp:
