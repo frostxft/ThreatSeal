@@ -7,6 +7,7 @@ from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.staticfiles import StaticFiles
 
 from . import cases as investigation
+from .api_sec.router import make_router as make_api_sec_router
 from .detector import index
 from .exports import ChainError, append_export, digest, read_chain, verify_bytes
 from .importer import DB, ROOT
@@ -83,6 +84,11 @@ def create_app(path=DB):
     if POLICY.phishing.enabled:
         email_router, get_actor_email_alerts = make_router(path, connect, POLICY)
         app.include_router(email_router)
+    if POLICY.api_sec.enabled:
+        api_sec_router, get_actor_api_alerts = make_api_sec_router(
+            path, connect, POLICY
+        )
+        app.include_router(api_sec_router)
 
     @app.get("/v1/summary")
     def summary():
@@ -144,6 +150,11 @@ def create_app(path=DB):
                 **(
                     {"email_alerts": get_actor_email_alerts(actor)}
                     if POLICY.phishing.enabled
+                    else {}
+                ),
+                **(
+                    {"api_alerts": get_actor_api_alerts(actor)}
+                    if POLICY.api_sec.enabled
                     else {}
                 ),
             }
