@@ -353,13 +353,46 @@ class ApiSecEndpointsTests(unittest.TestCase):
                 empty_obj = client.post("/v1/api-sec/analyze", json={})
                 self.assertEqual(empty_obj.status_code, 422)
 
+    def test_file_comparisons_use_registry_and_observed_hashes(self):
+        with (
+            TemporaryDirectory() as tmp,
+            TestClient(create_app(Path(tmp) / "db")) as client,
+        ):
+            for scenario in ("roster_renamed", "blueprint_renamed", "roster_edited"):
+                with self.subTest(scenario=scenario):
+                    result = client.post(
+                        "/v1/api-sec/generate",
+                        json={"scenario": scenario, "record": False},
+                    )
+                    self.assertEqual(result.status_code, 200)
+                    original, copy = result.json()["alerts"]
+                    self.assertTrue(original["synthetic"] and copy["synthetic"])
+                    self.assertFalse(original["matched_file"]["renamed"])
+                    self.assertEqual(
+                        original["matched_file"]["sha256"], original["file_hash"]
+                    )
+                    if scenario == "roster_edited":
+                        self.assertEqual(original["file_name"], copy["file_name"])
+                        self.assertNotEqual(original["file_hash"], copy["file_hash"])
+                        self.assertIsNone(copy["matched_file"])
+                        self.assertNotIn("sensitive_file_hash", codes(copy))
+                    else:
+                        self.assertEqual(original["file_hash"], copy["file_hash"])
+                        self.assertNotEqual(original["file_name"], copy["file_name"])
+                        self.assertEqual(
+                            copy["matched_file"]["name"], original["file_name"]
+                        )
+                        self.assertIn("sensitive_file_renamed", codes(copy))
+                        self.assertEqual(copy["verdict"], "high")
+            self.assertEqual(client.get("/v1/api-sec/alerts").json(), [])
+
     def test_generator_and_lifecycle(self):
         with TemporaryDirectory() as tmp:
             db_path = Path(tmp) / "absent.sqlite"
             with TestClient(create_app(db_path)) as client:
                 scenarios = client.get("/v1/api-sec/scenarios")
                 self.assertEqual(scenarios.status_code, 200)
-                self.assertEqual(len(scenarios.json()), 6)
+                self.assertEqual(len(scenarios.json()), 9)
 
                 benign = client.post(
                     "/v1/api-sec/generate",

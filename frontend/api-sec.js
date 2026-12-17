@@ -76,8 +76,27 @@ function addPills(parent, item) {
   if (item.synthetic) {
     add(wrap, "span", "SYNTHETIC", "apisec-pill");
   }
+  if (item.matched_file) add(wrap, "span", "SHA-256 MATCH", "apisec-pill high");
   if (item.matched_file?.renamed) {
     add(wrap, "span", "RENAMED", "apisec-pill high");
+  }
+}
+
+function renderFileComparison(parent, alerts) {
+  const [original, copy] = alerts;
+  if (alerts.length !== 2 || !original.matched_file || !copy.file_hash) return;
+  const sameHash = original.file_hash === copy.file_hash;
+  const renamed = copy.matched_file?.renamed;
+  const card = add(parent, "div", "", "apisec-hash-card");
+  add(card, "h3", renamed ? "Renamed sensitive file · SHA-256 match" : "Same filename · SHA-256 changed");
+  add(card, "p", sameHash
+    ? "Both files match the registered sensitive file’s SHA-256. Only the name changed."
+    : "The original matches the registry. The edited copy has a different SHA-256 and no registry match.");
+  for (const [label, item] of [["Registered file", original], ["Observed copy", copy]]) {
+    const row = add(card, "div", "", "apisec-comparison");
+    add(row, "small", label);
+    add(row, "strong", item.file_name);
+    add(row, "code", item.file_hash, "apisec-mono");
   }
 }
 
@@ -159,9 +178,14 @@ function init() {
     toastEl = document.createElement("div");
     toastEl.className = "apisec-toast";
     toastEl.setAttribute("role", "alert");
-    add(toastEl, "div", "⚠ Unauthorized API attack detected", "apisec-toast-title");
+    const title = alert.matched_file?.renamed
+      ? "Renamed sensitive file detected"
+      : alert.matched_file ? "Sensitive file hash matched" : "API security alert";
+    add(toastEl, "div", title, "apisec-toast-title");
     const who = alert.display_name ? `${alert.display_name} (${alert.actor})` : alert.actor;
-    const reason = alert.top_reason || "Attempted to access an unauthorized endpoint";
+    const reason = alert.matched_file?.renamed
+      ? alert.file_name + " matches the SHA-256 of " + alert.matched_file.name
+      : alert.top_reason || "Review the recorded signals";
     add(
       toastEl,
       "div",
@@ -432,7 +456,7 @@ function init() {
     add(
       simPanel,
       "p",
-      "Pick any employee to watch normal HTTP traffic tick in and trigger an unauthorized IDOR/API attack alert.",
+      "Choose an employee and a scenario to generate synthetic activity.",
       "apisec-meta"
     );
 
@@ -494,6 +518,7 @@ function init() {
       const statusText = alert.status ? ` [${alert.status}]` : "";
       add(btn, "strong", ([alert.method, alert.endpoint].filter(Boolean).join(" ") || alert.id) + statusText);
       addPills(btn, alert);
+      if (alert.file_name) add(btn, "small", alert.file_name);
       add(btn, "small", alert.top_reason || "Normal traffic — no suspicious signals");
       btn.addEventListener("click", () => {
         selectedId = alert.id;
@@ -508,6 +533,7 @@ function init() {
       event.preventDefault();
       const token = ++activeStreamToken;
       submit.disabled = true;
+      dismissToast();
       resultsWrap.replaceChildren();
       const actor = actorSelect.value;
       const victim = actor === "FBA0348" ? "JLM0364" : "FBA0348";
@@ -584,9 +610,12 @@ function init() {
         const generated = Array.isArray(res.alerts) ? res.alerts : [];
         simStatus.textContent =
           "Generated " + (res.generated_count ?? generated.length) + " synthetic events.";
+        renderFileComparison(resultsWrap, generated);
         for (const alert of generated) appendResultRow(alert, false);
-        const top = generated.find((a) => a.verdict === "high") || generated.find((a) => a.verdict === "medium");
-        if (top) showAttackToast(top);
+        const top = generated.find((a) => a.matched_file?.renamed)
+          || generated.find((a) => a.verdict === "high")
+          || generated.find((a) => a.verdict === "medium");
+        if (top && !resultsWrap.querySelector(".apisec-comparison")) showAttackToast(top);
         await refreshAll();
       } catch (error) {
         simStatus.textContent = error.message;

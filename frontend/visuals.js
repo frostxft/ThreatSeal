@@ -146,44 +146,150 @@ export function renderEvidenceGraph(container, graphData, focalActor) {
     return;
   }
 
-  const focalUpper = String(focalActor || "").replace(/^actor:/i, "").toUpperCase();
-  const isFocalNode = (n) =>
-    n.type === "actor" && (String(n.label || "").toUpperCase() === focalUpper || n.id === focalActor);
-  const isForeignPc = (n) =>
-    n.type === "pc" && Boolean(n.usual_account) && String(n.usual_account).toUpperCase() !== focalUpper;
-
-  // Weight nodes by connected observation count for prioritization.
-  const obsWeight = new Map();
+  const sources = { email: "Email", file: "Files", device: "USB", http: "Web", logon: "Logons" };
+  const records = new Map();
   for (const edge of allEdges) {
-    const w = Array.isArray(edge.observations) ? edge.observations.length : 1;
-    obsWeight.set(edge.from, (obsWeight.get(edge.from) || 0) + w);
-    obsWeight.set(edge.to, (obsWeight.get(edge.to) || 0) + w);
+    for (const event of edge.observations) records.set(event.ref.join("/"), event);
+  }
+  const events = [...records.values()].sort((a, b) => a.ts.localeCompare(b.ts));
+  const types = Object.keys(sources).filter((type) => events.some((e) => e.ref[0] === type));
+  if (!types.length) {
+    container.append(htmlEl("p", "viz-empty", "No linked records for this window."));
+    return;
+  }
+  let type = types[0];
+  let index = 0;
+  const button = (text, action) => {
+    const btn = htmlEl("button", "btn btn--outline btn--sm", text);
+    btn.type = "button";
+    btn.onclick = action;
+    return btn;
+  };
+  const header = htmlEl("div", "graph-toolbar");
+  const open = button("Expand ↗", expand);
+  header.append(htmlEl("h2", "section-label", "Evidence graph"), open);
+  const preview = htmlEl("button", "graph-preview");
+  preview.type = "button";
+  preview.setAttribute("aria-label", "Expand evidence graph");
+  preview.onclick = expand;
+  const note = htmlEl("p", "viz-note");
+  container.append(header, preview, note);
+
+  function draw(target, selection, info = null) {
+    const refs = new Set(selection.map((e) => e.ref.join("/")));
+    const edges = allEdges
+      .map((edge) => ({
+        ...edge,
+        observations: edge.observations.filter((e) => refs.has(e.ref.join("/"))),
+      }))
+      .filter((edge) => edge.observations.length);
+    const ids = new Set(edges.flatMap((e) => [e.from, e.to]));
+    target.replaceChildren();
+    drawGraph(
+      target,
+      allNodes.filter((n) => ids.has(n.id)),
+      edges,
+      focalActor,
+      info,
+    );
+  }
+  if (location.hash === "#graph")
+    requestAnimationFrame(() => preview.scrollIntoView({ block: "center" }));
+  const initial = events.filter((e) => e.ref[0] === type).slice(0, 2);
+  draw(preview, initial);
+  note.textContent =
+    sources[type] + " preview · Expand to explore all " + events.length + " linked events";
+
+  function expand() {
+    const dialog = htmlEl("dialog", "graph-dialog");
+    dialog.setAttribute("aria-label", "Expanded evidence graph");
+    const top = htmlEl("div", "graph-toolbar");
+    const close = button("Close ×", () => dialog.close());
+    top.append(
+      htmlEl("h2", "", (graphData.display_name || focalActor) + " · Evidence graph"),
+      close,
+    );
+    const controls = htmlEl("div", "graph-toolbar");
+    const filters = htmlEl("div", "graph-buttons");
+    const pager = htmlEl("div", "graph-buttons");
+    const canvas = htmlEl("div", "graph-canvas");
+    const info = htmlEl("div", "graph-info");
+    const hint = "Select a node to trace its connections and inspect the source records.";
+    const counter = htmlEl("span", "mono");
+    const previous = button("←", () => {
+      index--;
+      refresh();
+    });
+    const next = button("→", () => {
+      index++;
+      refresh();
+    });
+    previous.setAttribute("aria-label", "Previous events");
+    next.setAttribute("aria-label", "Next events");
+    pager.append(previous, counter, next);
+    for (const key of types) {
+      const count = events.filter((e) => e.ref[0] === key).length;
+      const filter = button(sources[key] + " " + count, () => {
+        type = key;
+        index = 0;
+        refresh();
+      });
+      filter.dataset.source = key;
+      filters.append(filter);
+    }
+    controls.append(filters, pager);
+    dialog.append(top, controls, canvas, info);
+    container.append(dialog);
+    function refresh() {
+      const items = events.filter((e) => e.ref[0] === type);
+      const size = 7;
+      const pages = Math.ceil(items.length / size);
+      counter.textContent = index + 1 + " / " + pages;
+      pager.hidden = pages === 1;
+      previous.disabled = index === 0;
+      next.disabled = index + 1 === pages;
+      for (const btn of filters.children)
+        btn.setAttribute("aria-pressed", String(btn.dataset.source === type));
+      info.textContent = hint;
+      draw(canvas, items.slice(index * size, (index + 1) * size), info);
+      canvas.scrollTop = 0;
+    }
+    dialog.onclose = () => dialog.remove();
+    dialog.showModal();
+    refresh();
+  }
+}
+
+function drawGraph(container, visibleNodes, visibleEdges, focalActor, info) {
+  const focalUpper = String(focalActor || "")
+    .replace(/^actor:/i, "")
+    .toUpperCase();
+  const isFocalNode = (n) =>
+    n.type === "actor" &&
+    (String(n.label || "").toUpperCase() === focalUpper || n.id === focalActor);
+  const isForeignPc = (n) =>
+    n.type === "pc" &&
+    Boolean(n.usual_account) &&
+    String(n.usual_account).toUpperCase() !== focalUpper;
+
+  // Count each record once even when it connects multiple domains.
+  const nodeRefs = new Map();
+  for (const edge of visibleEdges) {
+    for (const id of [edge.from, edge.to]) {
+      if (!nodeRefs.has(id)) nodeRefs.set(id, new Set());
+      for (const event of edge.observations) nodeRefs.get(id).add(event.ref.join("/"));
+    }
   }
 
-  const MAX_NODES = 24;
-  let visibleNodes = allNodes;
-  if (allNodes.length > MAX_NODES) {
-    visibleNodes = [...allNodes]
-      .sort((a, b) => {
-        const rank = (n) => {
-          if (isFocalNode(n)) return 0;
-          if (isForeignPc(n)) return 1;
-          if (n.type === "pc") return 2;
-          return 3;
-        };
-        const dr = rank(a) - rank(b);
-        if (dr !== 0) return dr;
-        const dw = (obsWeight.get(b.id) || 0) - (obsWeight.get(a.id) || 0);
-        if (dw !== 0) return dw;
-        return String(a.id).localeCompare(String(b.id));
-      })
-      .slice(0, MAX_NODES);
-  }
-
-  const visibleSet = new Set(visibleNodes.map((n) => n.id));
   const focalIds = new Set(visibleNodes.filter(isFocalNode).map((n) => n.id));
-  const visibleEdges = allEdges.filter((e) => visibleSet.has(e.from) && visibleSet.has(e.to));
 
+  const firstSeen = new Map();
+  for (const edge of visibleEdges) {
+    for (const event of edge.observations) {
+      if (!firstSeen.has(edge.to) || event.ts < firstSeen.get(edge.to))
+        firstSeen.set(edge.to, event.ts);
+    }
+  }
   // Bucket into ordered vertical columns.
   const columns = GRAPH_COLUMNS.map((col) => ({
     ...col,
@@ -192,7 +298,7 @@ export function renderEvidenceGraph(container, graphData, focalActor) {
       .sort((a, b) => {
         if (isFocalNode(a) !== isFocalNode(b)) return isFocalNode(a) ? -1 : 1;
         if (isForeignPc(a) !== isForeignPc(b)) return isForeignPc(a) ? -1 : 1;
-        return (obsWeight.get(b.id) || 0) - (obsWeight.get(a.id) || 0);
+        return (firstSeen.get(a.id) || "").localeCompare(firstSeen.get(b.id) || "");
       }),
   })).filter((col) => col.nodes.length > 0);
 
@@ -203,17 +309,17 @@ export function renderEvidenceGraph(container, graphData, focalActor) {
     columns.push({ key: "other", title: "OTHER", nodes: extras });
   }
 
-  const W = 760;
+  const W = info ? 1120 : 820;
   const padX = 16;
   const padTop = 32;
   const padBottom = 16;
-  const colGap = 28;
+  const colGap = info ? 62 : 38;
   const colCount = columns.length;
-  const nodeW = Math.min(200, Math.floor((W - padX * 2 - colGap * (colCount - 1)) / colCount));
+  const nodeW = Math.min(260, Math.floor((W - padX * 2 - colGap * (colCount - 1)) / colCount));
   const totalColsW = colCount * nodeW + (colCount - 1) * colGap;
   const startX = Math.floor((W - totalColsW) / 2);
-  const nodeH = 42;
-  const gapY = 10;
+  const nodeH = 48;
+  const gapY = 12;
   const maxRows = Math.max(...columns.map((c) => c.nodes.length), 1);
   const H = Math.max(150, padTop + maxRows * nodeH + Math.max(0, maxRows - 1) * gapY + padBottom);
 
@@ -236,20 +342,18 @@ export function renderEvidenceGraph(container, graphData, focalActor) {
     });
   });
 
-  const wrap = htmlEl("div", "graph-wrap");
+  const wrap = htmlEl("span", "graph-wrap");
   const svg = svgEl("svg", {
     class: "evidence-graph",
     viewBox: `0 0 ${W} ${H}`,
-    role: "img",
+    role: info ? "group" : "img",
     "aria-label": `Evidence flow graph with ${visibleNodes.length} nodes and ${visibleEdges.length} edges`,
   });
 
   // Column headers.
   const headerGroup = svgEl("g", { class: "graph-headers" });
   for (const col of columns) {
-    headerGroup.append(
-      svgEl("text", { x: col.x, y: 18, class: "graph-col-title" }, col.title),
-    );
+    headerGroup.append(svgEl("text", { x: col.x, y: 18, class: "graph-col-title" }, col.title));
   }
   svg.append(headerGroup);
 
@@ -278,7 +382,11 @@ export function renderEvidenceGraph(container, graphData, focalActor) {
       fill: "none",
     });
     path.append(
-      svgEl("title", {}, `${src.node.label} → ${dst.node.label} (${edge.relation || "linked"}, ${count})`),
+      svgEl(
+        "title",
+        {},
+        `${src.node.label} → ${dst.node.label} (${edge.relation || "linked"}, ${count})`,
+      ),
     );
     edgeGroup.append(path);
   }
@@ -286,7 +394,7 @@ export function renderEvidenceGraph(container, graphData, focalActor) {
 
   // Nodes layer.
   const nodeGroup = svgEl("g", { class: "graph-nodes" });
-  const maxChars = Math.max(12, Math.floor((nodeW - 18) / 6.6));
+  const maxChars = Math.max(12, Math.floor((nodeW - 18) / 7.5));
   for (const pos of positions.values()) {
     const { node, x, y, w, h } = pos;
     const focal = isFocalNode(node);
@@ -294,9 +402,7 @@ export function renderEvidenceGraph(container, graphData, focalActor) {
 
     const g = svgEl("g", {
       class:
-        "graph-node" +
-        (focal ? " graph-node--focal" : "") +
-        (foreign ? " graph-node--danger" : ""),
+        "graph-node" + (focal ? " graph-node--focal" : "") + (foreign ? " graph-node--danger" : ""),
     });
 
     const rect = svgEl("rect", {
@@ -310,9 +416,18 @@ export function renderEvidenceGraph(container, graphData, focalActor) {
     });
     g.append(rect);
 
-    const primary = node.display_name || node.label || node.id;
+    const observation = visibleEdges.find((e) => e.to === node.id)?.observations[0];
+    const primary =
+      node.type === "email" && observation
+        ? "Email · " + observation.ts.slice(0, 10)
+        : node.display_name || node.label || node.id;
     let secondary = "";
-    if (foreign) {
+    if (node.type === "email" && observation) {
+      secondary =
+        observation.ts.slice(11, 19) +
+        " · " +
+        (observation.detail || "").split(" · ").pop().replace("attachment(s)", "attached");
+    } else if (foreign) {
       secondary = `usual: ${node.usual_account}`;
     } else if (node.display_name && node.label && node.display_name !== node.label) {
       secondary = node.label;
@@ -323,14 +438,18 @@ export function renderEvidenceGraph(container, graphData, focalActor) {
     }
 
     g.append(
-      svgEl("text", { x: x + 9, y: y + 17, class: "graph-node__label" }, truncate(primary, maxChars)),
+      svgEl(
+        "text",
+        { x: x + 9, y: y + 19, class: "graph-node__label" },
+        truncate(primary, maxChars),
+      ),
     );
     g.append(
       svgEl(
         "text",
         {
           x: x + 9,
-          y: y + 32,
+          y: y + 36,
           class: "graph-node__sub" + (foreign ? " graph-node__sub--danger" : ""),
         },
         truncate(secondary, maxChars + 2),
@@ -345,20 +464,59 @@ export function renderEvidenceGraph(container, graphData, focalActor) {
           (node.usual_account_name ? ` (${node.usual_account_name})` : ""),
       );
     }
-    const wCount = obsWeight.get(node.id) || 0;
+    const wCount = nodeRefs.get(node.id)?.size || 0;
     if (wCount) tipParts.push(`${wCount} observation${wCount === 1 ? "" : "s"}`);
     g.append(svgEl("title", {}, tipParts.join(" · ")));
 
+    if (info) {
+      g.setAttribute("tabindex", "0");
+      g.setAttribute("role", "button");
+      g.setAttribute("aria-label", tipParts.join(" · "));
+      const trace = () => {
+        const selected = new Map();
+        for (const e of visibleEdges) {
+          if (e.from === node.id || e.to === node.id)
+            for (const event of e.observations) selected.set(event.ref.join("/"), event);
+        }
+        const linked = new Set();
+        visibleEdges.forEach((edge, i) => {
+          const hit = edge.observations.some((o) => selected.has(o.ref.join("/")));
+          edgeGroup.children[i].classList.toggle("trace", hit);
+          if (hit) {
+            linked.add(edge.from);
+            linked.add(edge.to);
+          }
+        });
+        [...positions.keys()].forEach((id, i) => {
+          nodeGroup.children[i].classList.toggle("muted", !linked.has(id));
+          nodeGroup.children[i].classList.toggle("chosen", id === node.id);
+        });
+        info.replaceChildren();
+        for (const event of selected.values()) {
+          const line = htmlEl("div", "graph-record");
+          line.append(
+            htmlEl("span", "", event.ts.replace("T", " ")),
+            htmlEl("span", "", event.summary),
+            htmlEl("code", "", event.ref[1]),
+          );
+          info.append(line);
+        }
+        info.scrollTop = 0;
+      };
+      g.addEventListener("click", trace);
+      g.onkeydown = (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          trace();
+        }
+      };
+    }
     nodeGroup.append(g);
   }
   svg.append(nodeGroup);
 
   wrap.append(svg);
   container.append(wrap);
-
-  if (allNodes.length > MAX_NODES) {
-    container.append(htmlEl("p", "viz-note", `Showing ${MAX_NODES} of ${allNodes.length} nodes`));
-  }
 }
 
 export function renderBaselineChart(container, seriesData, selectedDay) {

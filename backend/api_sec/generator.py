@@ -12,9 +12,33 @@ from datetime import UTC, datetime, timedelta
 
 from .analyzer import format_raw_http
 from .models import ApiEvent
-from .policy import ApiSecPolicy
+from .policy import ARCHITECTURE_SAMPLE, ROSTER_SAMPLE, ApiSecPolicy
 
 SCENARIOS: list[dict[str, str]] = [
+    {
+        "id": "roster_renamed",
+        "title": "Client roster · same SHA-256, different name",
+        "description": "Compare the protected roster with a copy named Meeting-Notes.csv.",
+        "expected_verdict": "high",
+    },
+    {
+        "id": "blueprint_renamed",
+        "title": "Restricted blueprint · different extension",
+        "description": (
+            "Compare a protected PDF with the same bytes named Holiday-Photo.jpg. "
+            "Only the filename changes."
+        ),
+        "expected_verdict": "high",
+    },
+    {
+        "id": "roster_edited",
+        "title": "Client roster · same name, different SHA-256",
+        "description": (
+            "Compare the registered sample with an edited copy. "
+            "The filename alone cannot establish a hash match."
+        ),
+        "expected_verdict": "high",
+    },
     {
         "id": "benign_browsing",
         "title": "Benign workspace browsing",
@@ -162,7 +186,50 @@ def generate_scenario(
     peers = _coworkers_for(normalized_actor)
     events: list[ApiEvent] = []
 
-    if scenario == "benign_browsing":
+    if scenario in {"roster_renamed", "blueprint_renamed", "roster_edited"}:
+        sample = (
+            ARCHITECTURE_SAMPLE if scenario == "blueprint_renamed" else ROSTER_SAMPLE
+        )
+        digest = hashlib.sha256(sample).hexdigest()
+        if registry is None:
+            registry = {
+                item.sha256: item.model_dump()
+                for item in ApiSecPolicy().sensitive_files
+            }
+        entry = registry.get(digest)
+        if not entry:
+            raise ValueError(
+                "The required synthetic file is missing from the registry."
+            )
+        original = entry["name"]
+        edited = scenario == "roster_edited"
+        alias = {
+            "roster_renamed": "Meeting-Notes.csv",
+            "blueprint_renamed": "Holiday-Photo.jpg",
+            "roster_edited": original,
+        }[scenario]
+        if not edited and original.casefold() == alias.casefold():
+            alias = "Copy-" + alias
+        copy = sample + b" (edited)" if edited else sample
+        if edited and hashlib.sha256(copy).hexdigest() in registry:
+            raise ValueError(
+                "The edited sample is also registered. Choose another comparison."
+            )
+        for index, (name, content) in enumerate(((original, sample), (alias, copy))):
+            events.append(
+                _make_event(
+                    scenario=scenario,
+                    ts=start + timedelta(seconds=index),
+                    actor=normalized_actor,
+                    endpoint=f"/api/v1/workspace/files/sample-{index}",
+                    object_id=f"sample-{index}",
+                    object_owner=normalized_actor,
+                    device_fingerprint=usual_fp,
+                    file_hash=hashlib.sha256(content).hexdigest(),
+                    file_name=name,
+                )
+            )
+    elif scenario == "benign_browsing":
         items = (
             ("note-alpha", "/api/v1/workspace/notes/note-alpha"),
             ("brief-q3", "/api/v1/workspace/docs/brief-q3"),

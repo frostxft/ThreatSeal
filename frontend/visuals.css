@@ -188,6 +188,7 @@
 
 /* ── Evidence flow graph ─────────────────────────────────────────────────── */
 .graph-wrap {
+  display: block;
   width: 100%;
   overflow-x: auto;
   background: var(--bg);
@@ -204,14 +205,14 @@
 
 .graph-col-title {
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 10px;
   letter-spacing: 0.14em;
-  fill: var(--text-dimmer);
+  fill: #aaaab4;
 }
 
 .graph-edge {
-  stroke: var(--line-strong);
-  stroke-width: 1;
+  stroke: #878792;
+  stroke-width: 1.3;
 }
 
 .graph-edge--danger {
@@ -239,14 +240,14 @@
 
 .graph-node__label {
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 12px;
   fill: var(--text);
 }
 
 .graph-node__sub {
   font-family: var(--font-mono);
-  font-size: 9px;
-  fill: var(--text-dimmer);
+  font-size: 10px;
+  fill: #aaaab4;
 }
 
 .graph-node__sub--danger {
@@ -584,4 +585,92 @@
   .audit-entry__time {
     white-space: normal;
   }
+}
+
+.graph-toolbar,
+.graph-buttons {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.graph-toolbar {
+  margin-bottom: 16px;
+}
+.graph-toolbar h2 {
+  margin: 0;
+  font-weight: 350;
+}
+.graph-preview {
+  display: block;
+  width: 100%;
+  cursor: zoom-in;
+}
+.graph-dialog {
+  background: #09090c;
+  color: white;
+  border: 1px solid var(--line-strong);
+  width: min(94vw, 1540px);
+  height: 91vh;
+  padding: 24px;
+  overflow: auto;
+}
+.graph-dialog[open] {
+  display: grid;
+  grid-template-rows: auto auto minmax(220px, 1fr) auto;
+}
+.graph-dialog::backdrop {
+  background: #000c;
+  backdrop-filter: blur(8px);
+}
+body:has(.graph-dialog[open]) {
+  overflow: hidden;
+}
+.graph-buttons [aria-pressed="true"] {
+  background: white;
+  color: black;
+}
+.graph-canvas {
+  overflow: auto;
+  background: black;
+  border: 1px solid var(--line);
+}
+.graph-canvas .graph-wrap {
+  border: none;
+  min-height: 100%;
+  display: grid;
+  align-items: center;
+}
+.graph-info {
+  padding-top: 14px;
+  color: #c5c5cb;
+  max-height: 14vh;
+  overflow: auto;
+}
+.graph-record {
+  display: grid;
+  grid-template-columns: 180px 1fr auto;
+  gap: 12px;
+  padding: 5px;
+}
+.graph-record code {
+  font: 13px var(--font-mono);
+}
+.graph-dialog .graph-node {
+  cursor: pointer;
+}
+.graph-node.muted {
+  opacity: 0.38;
+}
+.graph-node:is(.chosen, :hover, :focus-visible) rect {
+  stroke: white;
+  stroke-width: 2;
+}
+.graph-edge.trace {
+  stroke: white;
+  stroke-width: 2.5;
+}
+.graph-dialog .evidence-graph {
+  min-height: 190px;
 }

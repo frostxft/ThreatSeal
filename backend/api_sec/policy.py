@@ -64,6 +64,11 @@ class SensitiveFile(BaseModel):
         return value.strip()
 
 
+# Synthetic bytes shared by the registry and the offline comparison scenarios.
+ROSTER_SAMPLE = b"dtaa-synthetic-client-roster-2026"
+ARCHITECTURE_SAMPLE = b"dtaa-synthetic-project-helios-arch"
+
+
 def _default_sensitive_files() -> list[SensitiveFile]:
     entries = [
         (
@@ -74,14 +79,14 @@ def _default_sensitive_files() -> list[SensitiveFile]:
             "Synthetic DTAA executive compensation and annual bonus workbook.",
         ),
         (
-            b"dtaa-synthetic-client-roster-2026",
+            ROSTER_SAMPLE,
             "DTAA-Client-Roster-2026.csv",
             "Confidential",
             "KLH0596",
             "Synthetic DTAA enterprise client contact and contract renewal roster.",
         ),
         (
-            b"dtaa-synthetic-project-helios-arch",
+            ARCHITECTURE_SAMPLE,
             "Project-Helios-Architecture.pdf",
             "Restricted",
             "RKD0604",

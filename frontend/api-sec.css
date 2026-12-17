@@ -392,3 +392,17 @@
   }
 }
 #api-sec-view .apisec-actions button { font-size: 11px; }
+
+.apisec-comparison {
+  display: grid;
+  gap: 4px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.apisec-comparison small { color: var(--text-dim); }
+.apisec-comparison code {
+  font: 13px var(--font-mono);
+  overflow-wrap: anywhere;
+  user-select: all;
+}

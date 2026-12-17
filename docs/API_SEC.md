@@ -13,7 +13,7 @@ State is stored in an isolated `api-sec.sqlite` database next to the CERT snapsh
 | `GET /v1/api-sec/alerts/{alert_id}` | Alert ID | Full alert record including `reasons`, `matched_file`, and `raw_http`, or `404`. |
 | `POST /v1/api-sec/analyze` | JSON with `raw_http` **or** `event`, plus optional `record` (default `false`). 256 KB limit (`413`). | Single analyzed alert. Persisted only when `record` is `true`. |
 | `POST /v1/api-sec/ingest` | JSON `{"events": [ApiEvent, ...]}` (1–200 events). 1 MB limit (`413`). | `{"ingested": N, "alerts": [...]}`. Events are analyzed sequentially against growing history and recorded. |
-| `GET /v1/api-sec/scenarios` | None | Array of 6 built-in simulation scenarios (`id`, `title`, `description`, `expected_verdict`). |
+| `GET /v1/api-sec/scenarios` | None | Array of 9 built-in simulation scenarios (`id`, `title`, `description`, `expected_verdict`). |
 | `POST /v1/api-sec/generate` | JSON `{"scenario": "...", "actor": "JLM0364", "record": true}` | `{"scenario": "...", "generated_count": N, "alerts": [...]}`. |
 | `DELETE /v1/api-sec/simulated` | None | `{"deleted": N}` after removing synthetic simulated records. |
 | `GET /v1/api-sec/hashes` | None | Array of registered sensitive file entries. |
@@ -45,7 +45,19 @@ POST /v1/api-sec/generate
 }
 ```
 
-Available scenario IDs: `benign_browsing`, `bola_enumeration`, `bola_403_bypass`, `fingerprint_hijack`, `sensitive_file_exfil`, `full_attack_chain`.
+### Compare filenames and SHA-256 digests
+
+In **API security → Simulate traffic**, choose an employee and run one of these scenarios. Each produces two synthetic observations. The first uses a registered sample. The second changes either the filename or the sample bytes. Select either result to inspect its signals.
+
+| Scenario ID | Observed copy | Expected file result |
+| --- | --- | --- |
+| `roster_renamed` | Client roster renamed to `Meeting-Notes.csv` | Same SHA-256, flagged as renamed |
+| `blueprint_renamed` | Architecture PDF renamed to `Holiday-Photo.jpg` | Same SHA-256, flagged as renamed |
+| `roster_edited` | Edited bytes under the original roster name | Different SHA-256, no registry match for the copy |
+
+The generator hashes synthetic byte strings. These comparisons require the corresponding default registry entries. The scenario verdict covers the highest risk event in the pair. Other signals can still flag an event independently of the file check.
+
+Existing scenarios include `benign_browsing`, `bola_enumeration`, `bola_403_bypass`, `fingerprint_hijack`, `sensitive_file_exfil`, `full_attack_chain`.
 
 ### Register and check a sensitive file hash
 
