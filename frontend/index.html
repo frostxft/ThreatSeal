@@ -4,6 +4,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>ThreatSeal · Investigation desk</title>
   <link rel="stylesheet" href="/style.css" />
+  <link rel="stylesheet" href="/phishing.css" />
   <header>
     <svg
       width="32"
@@ -16,7 +17,11 @@
       <path d="M8 12H24M16 12V25" stroke="#122338" stroke-width="4" /></svg
     >ThreatSeal<span>Investigation desk</span>
   </header>
-  <main>
+  <nav id="views" aria-label="Investigation views" hidden>
+    <button id="cases-tab" type="button" aria-pressed="true">Cases</button>
+    <button id="email-tab" type="button" aria-pressed="false">Email threats</button>
+  </nav>
+  <main id="case-view">
     <div id="summary" role="status">Opening snapshot…</div>
     <div class="desk">
       <aside>
@@ -36,5 +41,33 @@
       ></section>
     </div>
   </main>
+  <main id="email-view" hidden>
+    <h1>Email threats</h1>
+    <div class="email-layout">
+      <div class="email-panel">
+        <h2>Review queue</h2>
+        <label for="email-source">Source</label>
+        <select id="email-source">
+          <option value="all">All</option><option value="cert">CERT</option>
+          <option value="synthetic">Synthetic</option>
+        </select>
+        <p id="email-status" role="status"></p>
+        <div id="email-flags"></div>
+      </div>
+      <div class="email-panel">
+        <section id="email-inspection" aria-label="Email details" aria-live="polite"></section>
+        <form id="email-form">
+          <h2>Live email check</h2>
+          <p>Paste a raw email or load a synthetic example. Links are shown as text.</p>
+          <div id="email-loaders" class="email-actions"></div>
+          <label for="raw-message">Raw email</label>
+          <textarea id="raw-message" rows="9" maxlength="512000" required></textarea>
+          <button type="submit">Analyze</button>
+          <p id="live-status" role="status"></p>
+        </form>
+      </div>
+    </div>
+  </main>
   <script type="module" src="/app.js"></script>
+  <script type="module" src="/phishing.js"></script>
 </html>

@@ -49,3 +49,25 @@ The event rows below match the CERT answer files by source and ID. Times use CER
 The comparison used 300 complete synthetic histories and 9,396,169 events. Test contained 13 labeled accounts, including one for scenario 3. We selected peak_self_baseline for the app after inspecting the benchmark readout. A fresh holdout is needed to validate that choice. See [results and false positives](docs/RESULTS.md).
 
 Export two cases to demonstrate the checksum link. Save the latest digest separately and follow the [verification steps](README.md).
+
+## Checkpoint 2 · The Phishing Incident
+
+**Requirement** · Detect suspicious emails and impersonation attempts while extending the Checkpoint 1 investigation.
+
+**Conflict** · CERT r4.2 has no SPF, DKIM, DMARC, Reply-To, display name or subject. The Checkpoint 1 snapshot also omits message bodies.
+
+**Reverted / Revised** · No Checkpoint 1 commits were reverted. Checkpoint 2 adds a policy-gated phishing module, candidate scanning over existing CERT metadata, and on-demand raw email inspection. CERT uses not_present_in_source for authentication. Values parsed from submitted headers remain unverified claims.
+
+**SDG tie-in** · SDG 9 supports explainable defensive tooling and SDG 16 supports traceable investigations with local message handling.
+
+### Demo 1 · Cross-account email in CERT
+
+Open [the flag for the Armstrong email](http://127.0.0.1:8080/v1/email/%7BU8N6-A0EI13OP-0818CGPA%7D). The message at 20:01:45 on April 29, 2011, has six recipients and is attributed to Francis Brian Armstrong (FBA0348) on PC-8486. The signal links Jacqueline Latifah Miles’s preceding session via the existing [Checkpoint 1 case](http://127.0.0.1:8080/?actor=JLM0364&day=2011-04-29). The score is 72. The sequence raises a possible misuse hypothesis and leaves operator identity unresolved.
+
+### Demo 2 · Off-hours external attachment in CERT
+
+Open [Keely Mollie Weiss’s email flag](http://127.0.0.1:8080/v1/email/%7BB1W5-B1VW86FS-9568BFGA%7D). At 07:58:17 on February 17, 2010, the record shows six recipients and one attachment. HP is the external domain and falls on the configured competitor list. It was the account’s first observed email to HP in the available snapshot. The two reasons sum to 72. The source does not establish the attachment’s contents or whether anyone read it.
+
+### Demo 3 · Live header and content inspection
+
+Open [Email threats](http://127.0.0.1:8080/?view=email). Use the CEO fraud or Lookalike + SPF fail loader, then select Analyze. Compare with the Benign newsletter control. The fixtures scored 45, 60, and 0, respectively. The corpus contains 12 suspicious fixtures and six benign controls. Their separation is a regression check on the configured rules. It does not estimate organizational phishing detection accuracy. These inputs are clearly labeled synthetic in the queue.

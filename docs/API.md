@@ -84,3 +84,47 @@ Case summaries, case detail, investigations and graphs include display_name, rol
 Investigation events include a plain-English summary alongside their existing id and detail. Workstation observations include usual_account and usual_account_name where available from prior logons. Graph observations preserve the original [source, id] pair and include the event summary and detail.
 
 Successful exports append a digest record to the local log. The prev_export_sha256 field links each export to its predecessor. The first export uses null. Repeated requests for the same case include different predecessors. X-Checksum-SHA256 hashes the exact bytes sent. A broken log returns 409 and an unavailable log returns 503.
+
+## Checkpoint 2 · Email threats
+
+These routes are available on the same loopback server when phishing.enabled is true. They use the existing snapshots in read-only mode. The first catalog request scans CERT metadata; subsequent requests use the in-process queue of up to 200 flags. Restart the server after replacing the snapshot or changing policy. The Checkpoint 1 case-detail response adds email_alerts, an array of the same queue summaries, for relevant sender, target or suspected account IDs.
+
+| Endpoint | Request | Response |
+| --- | --- | --- |
+| GET /v1/email/flags | q, source = all / cert / synthetic, category, min_score 0–100, limit 1–200 | Ranked JSON array. The synthetic view includes benign controls. |
+| GET /v1/email/{email_id} | Source record ID (URL encoded) or synthetic sample ID | Queue fields plus headers, URLs, attachments, lookalikes, reasons and linked_case_url when available. |
+| GET /v1/email/sender/{address} | CERT account ID or email address | Domain/lookalikes, observed count and period, and retained flags. CERT counts are available for account IDs. Exact sender mailboxes are absent from the snapshot. |
+| POST /v1/email/analyze | JSON with raw_eml, or a structured message with from_addr and optional display_name, to, reply_to, return_path, subject, body, auth_results, and attachments | One full inspection with source live. The message remains local and is not added to the queue. |
+| GET /v1/email/samples | None | Labeled regression fixtures with either raw_eml or payload. |
+
+Example structured check:
+
+```json
+{
+  "from_addr": "staff@dtaa.com",
+  "subject": "Routine check",
+  "body": "Meeting notes.",
+  "auth_results": {"spf": "pass", "dkim": "pass"},
+  "attachments": ["notes.pdf"]
+}
+```
+
+Abbreviated CERT result:
+
+```json
+{
+  "id": "{U8N6-A0EI13OP-0818CGPA}",
+  "source": "cert",
+  "synthetic": false,
+  "sender": "FBA0348",
+  "target_actor": "FBA0348",
+  "suspected_actor": "JLM0364",
+  "subject": null,
+  "score": 72,
+  "verdict": "high",
+  "auth_status": "not_present_in_source",
+  "linked_case_url": "/?actor=JLM0364&day=2011-04-29"
+}
+```
+
+The source cert indicates an observed row from the synthetic CERT research dataset. The synthetic flag identifies the separately authored regression fixtures. Header claims supplied to the analyzer use header_claims_unverified when present and not_present otherwise. CERT has no authentication headers. Scores prioritize review and are capped at 100, with raw_score retained for sorting. URLs are parsed without network requests. Full inspection returns attachment filenames and URL evidence, while omitting raw message bodies.
