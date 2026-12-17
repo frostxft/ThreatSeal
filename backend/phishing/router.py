@@ -1,0 +1,201 @@
+"""Offline phishing inspection API and an in-memory CERT queue."""
+
+import json
+from contextlib import closing
+from pathlib import Path
+from threading import Lock
+from typing import Literal
+
+from fastapi import APIRouter, HTTPException, Query, Request
+from pydantic import ValidationError
+
+from .adapter import Catalog
+from .lookalike import compare, normalize
+from .parse import EmailInput, domain, parse_email
+from .score import score_email
+
+SAMPLES = json.loads(Path(__file__).with_name("samples.json").read_text())
+MAX_REQUEST_BYTES = 1_100_000
+PreviewFields = (
+    "id",
+    "source",
+    "synthetic",
+    "ts",
+    "sender",
+    "display_name",
+    "recipients_preview",
+    "subject",
+    "score",
+    "raw_score",
+    "verdict",
+    "top_reason",
+    "categories",
+    "auth_status",
+    "linked_actor",
+    "target_actor",
+    "suspected_actor",
+)
+
+
+def preview(flag):
+    return {key: flag[key] for key in PreviewFields}
+
+
+def make_router(path, connect, policy):
+    router = APIRouter(prefix="/v1/email", tags=["Phishing"])
+    cached = None
+    lock = Lock()
+
+    def catalog():
+        nonlocal cached
+        with lock:
+            if cached is None:
+                if path.exists():
+                    with closing(connect()) as conn:
+                        cached = Catalog(conn, policy)
+                else:
+                    cached = Catalog(None, policy)
+            return cached
+
+    def get_actor_email_alerts(actor):
+        return [preview(flag) for flag in catalog().get_actor_email_alerts(actor)]
+
+    def demos():
+        # This identity is a fixture fallback for installations without the CERT data.
+        directory = {
+            "FBA0348": {"display_name": "Francis Brian Armstrong", "role": "Manager"},
+            **catalog().directory,
+        }
+        for sample in SAMPLES:
+            payload = EmailInput.model_validate(
+                sample.get("payload") or {"raw_eml": sample["raw_eml"]}
+            )
+            yield {
+                **score_email(parse_email(payload), policy, directory),
+                "id": sample["id"],
+                "source": "synthetic",
+                "synthetic": True,
+            }
+
+    @router.get("/flags")
+    def flags(
+        q: str = Query("", max_length=128),
+        source: Literal["all", "cert", "synthetic"] = "all",
+        category: Literal[
+            "impersonation", "lookalike", "auth_header", "lure_content", "behavioral"
+        ]
+        | None = None,
+        min_score: int = Query(0, ge=0, le=100),
+        limit: int = Query(50, ge=1, le=200),
+    ):
+        items = list(catalog().flags) if source != "synthetic" else []
+        if source != "cert":
+            items.extend(demos())
+        query = q.casefold().strip()
+        return [
+            preview(flag)
+            for flag in sorted(items, key=lambda f: (-f["raw_score"], f["id"]))
+            if flag["score"] >= min_score
+            and (category is None or category in flag["categories"])
+            and query
+            in " ".join(
+                str(flag.get(key) or "")
+                for key in (
+                    "id",
+                    "sender",
+                    "display_name",
+                    "subject",
+                    "top_reason",
+                    "recipients_preview",
+                )
+            ).casefold()
+        ][:limit]
+
+    @router.get("/samples")
+    def samples():
+        return SAMPLES
+
+    @router.post(
+        "/analyze",
+        openapi_extra={
+            "requestBody": {
+                "required": True,
+                "content": {
+                    "application/json": {"schema": EmailInput.model_json_schema()}
+                },
+            }
+        },
+    )
+    async def analyze(request: Request):
+        buffer = bytearray()
+        async for chunk in request.stream():
+            if len(buffer) + len(chunk) > MAX_REQUEST_BYTES:
+                raise HTTPException(413, "Email payload exceeds size limit")
+            buffer.extend(chunk)
+        try:
+            payload = EmailInput.model_validate_json(buffer)
+            parsed = parse_email(payload)
+        except (ValidationError, ValueError, TypeError, UnicodeError) as exc:
+            raise HTTPException(
+                422, "Supply one valid raw_eml string or structured email object"
+            ) from exc
+        from starlette.concurrency import run_in_threadpool
+
+        return await run_in_threadpool(
+            lambda: score_email(parsed, policy, catalog().directory)
+        )
+
+    @router.get("/sender/{address}")
+    def sender(address: str):
+        cat = catalog()
+        actor = address.upper()
+        # CERT stores account IDs, not sender addresses. Do not infer mailboxes.
+        hostname = domain(address)
+        is_account = "@" not in address
+        actor_flags = (
+            [flag for flag in cat.flags if flag["sender"] == actor]
+            if is_account
+            else []
+        )
+        total, first, last = 0, None, None
+        if is_account and path.exists():
+            with closing(connect()) as conn:
+                sources = ["events"]
+                if any(row[1] == "aux" for row in conn.execute("pragma database_list")):
+                    sources.append("aux.context")
+                for table in sources:
+                    n, lo, hi = conn.execute(
+                        f"select count(*),min(ts),max(ts) from {table} where actor=? and source='email'",
+                        (actor,),
+                    ).fetchone()
+                    total += n
+                    first = min(filter(None, (first, lo)), default=None)
+                    last = max(filter(None, (last, hi)), default=None)
+        return {
+            "address": address,
+            "domain": normalize(hostname) or None,
+            "lookalikes": compare(
+                hostname,
+                policy.internal
+                + policy.competitors
+                + policy.phishing.protected_domains,
+                policy.phishing.lookalike_max_distance,
+            ),
+            "total_events_in_db": total,
+            "first_seen": first,
+            "last_seen": last,
+            "flagged_count": len(actor_flags),
+            "sample_flags": [preview(flag) for flag in actor_flags[:5]],
+            "lookup_basis": "cert_account_id"
+            if is_account
+            else "address_not_stored_in_cert",
+        }
+
+    @router.get("/{email_id}")
+    def detail(email_id: str):
+        for flag in [*catalog().flags, *demos()]:
+            if flag["id"] == email_id:
+                return flag
+        raise HTTPException(404, "Email flag not found")
+
+    return router, get_actor_email_alerts

@@ -1,0 +1,220 @@
+[
+  {
+    "id": "ceo",
+    "label": "malicious",
+    "title": "CEO fraud (display-name check)",
+    "synthetic": true,
+    "expected_verdict": "medium",
+    "raw_eml": "From: Francis Brian Armstrong <executive@fixture.invalid>\nSubject: Synthetic regression specimen\n\nSynthetic demo fixture."
+  },
+  {
+    "id": "lookalike",
+    "label": "malicious",
+    "title": "Lookalike + SPF fail",
+    "synthetic": true,
+    "expected_verdict": "medium",
+    "raw_eml": "From: notice@dtaa-corp.com\nAuthentication-Results: fixture.invalid; spf=fail\nSubject: Synthetic regression specimen\n\nSynthetic demo fixture."
+  },
+  {
+    "id": "typo",
+    "label": "malicious",
+    "title": "Misspelled protected domain",
+    "synthetic": true,
+    "expected_verdict": "medium",
+    "payload": {
+      "from_addr": "notice@dtaa.co"
+    }
+  },
+  {
+    "id": "embedded",
+    "label": "malicious",
+    "title": "Protected name embedded in hostname",
+    "synthetic": true,
+    "expected_verdict": "medium",
+    "payload": {
+      "from_addr": "notice@dtaa.com.fixture.invalid"
+    }
+  },
+  {
+    "id": "idn",
+    "label": "malicious",
+    "title": "Internationalized lookalike",
+    "synthetic": true,
+    "expected_verdict": "medium",
+    "payload": {
+      "from_addr": "notice@xn--dt-8kca.com"
+    }
+  },
+  {
+    "id": "reply",
+    "label": "malicious",
+    "title": "Reply-To points to webmail",
+    "synthetic": true,
+    "expected_verdict": "medium",
+    "payload": {
+      "from_addr": "notice@dtaa.com",
+      "reply_to": "fixture@gmail.com"
+    }
+  },
+  {
+    "id": "auth",
+    "label": "malicious",
+    "title": "Header reports two failures",
+    "synthetic": true,
+    "expected_verdict": "medium",
+    "payload": {
+      "from_addr": "notice@fixture.invalid",
+      "auth_results": {
+        "spf": "fail",
+        "dkim": "fail"
+      }
+    }
+  },
+  {
+    "id": "mask",
+    "label": "malicious",
+    "title": "Visible link and destination disagree",
+    "synthetic": true,
+    "expected_verdict": "medium",
+    "payload": {
+      "from_addr": "notice@fixture.invalid",
+      "body": "<a href=\"https://link.fixture.invalid/\">https://dtaa.com</a>"
+    }
+  },
+  {
+    "id": "credential",
+    "label": "malicious",
+    "title": "Urgency and credential keywords",
+    "synthetic": true,
+    "expected_verdict": "medium",
+    "payload": {
+      "from_addr": "notice@fixture.invalid",
+      "subject": "Regression markers",
+      "body": "urgent; verify credentials"
+    }
+  },
+  {
+    "id": "finance",
+    "label": "malicious",
+    "title": "Urgency and financial keywords",
+    "synthetic": true,
+    "expected_verdict": "medium",
+    "payload": {
+      "from_addr": "billing@fixture.invalid",
+      "subject": "Regression markers",
+      "body": "final warning; change bank details"
+    }
+  },
+  {
+    "id": "attachment",
+    "label": "malicious",
+    "title": "Risky attachment names",
+    "synthetic": true,
+    "expected_verdict": "medium",
+    "payload": {
+      "from_addr": "notice@fixture.invalid",
+      "attachments": [
+        "fixture.exe",
+        "fixture.docm"
+      ]
+    }
+  },
+  {
+    "id": "combined",
+    "label": "malicious",
+    "title": "Combined impersonation signals",
+    "synthetic": true,
+    "expected_verdict": "high",
+    "payload": {
+      "from_addr": "notice@dtaa-corp.com",
+      "display_name": "IT Support",
+      "reply_to": "fixture@gmail.com",
+      "attachments": [
+        "fixture.iso"
+      ],
+      "auth_results": {
+        "dmarc": "fail"
+      }
+    }
+  },
+  {
+    "id": "memo",
+    "label": "benign",
+    "title": "Routine internal memo",
+    "synthetic": true,
+    "expected_verdict": "low",
+    "payload": {
+      "from_addr": "staff@dtaa.com",
+      "subject": "Team notes"
+    }
+  },
+  {
+    "id": "newsletter",
+    "label": "benign",
+    "title": "Benign newsletter",
+    "synthetic": true,
+    "expected_verdict": "low",
+    "raw_eml": "From: news@publisher.invalid\nAuthentication-Results: fixture.invalid; spf=pass; dkim=pass\nSubject: Monthly project news\n\nhttps://publisher.invalid/news"
+  },
+  {
+    "id": "vendor",
+    "label": "benign",
+    "title": "External vendor reply",
+    "synthetic": true,
+    "expected_verdict": "low",
+    "payload": {
+      "from_addr": "sales@vendor.invalid",
+      "subject": "Re: delivery timing",
+      "auth_results": {
+        "spf": "pass",
+        "dkim": "pass"
+      }
+    }
+  },
+  {
+    "id": "calendar",
+    "label": "benign",
+    "title": "Calendar invitation",
+    "synthetic": true,
+    "expected_verdict": "low",
+    "payload": {
+      "from_addr": "staff@dtaa.com",
+      "subject": "Planning meeting",
+      "attachments": [
+        "meeting.ics"
+      ]
+    }
+  },
+  {
+    "id": "pdf",
+    "label": "benign",
+    "title": "External PDF",
+    "synthetic": true,
+    "expected_verdict": "low",
+    "payload": {
+      "from_addr": "vendor@vendor.invalid",
+      "subject": "Product notes",
+      "attachments": [
+        "notes.pdf"
+      ]
+    }
+  },
+  {
+    "id": "expiry",
+    "label": "benign",
+    "title": "Internal password expiry notice",
+    "synthetic": true,
+    "expected_verdict": "low",
+    "payload": {
+      "from_addr": "support@dtaa.com",
+      "display_name": "IT Support",
+      "subject": "Password expiry notice",
+      "body": "password reset",
+      "auth_results": {
+        "spf": "pass",
+        "dkim": "pass",
+        "dmarc": "pass"
+      }
+    }
+  }
+]

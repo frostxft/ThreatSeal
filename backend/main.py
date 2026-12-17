@@ -10,6 +10,8 @@ from . import cases as investigation
 from .detector import index
 from .exports import ChainError, append_export
 from .importer import DB, ROOT
+from .phishing.router import make_router
+from .policy import POLICY
 from .presentation import describe_events, identities, person
 
 
@@ -78,6 +80,9 @@ def create_app(path=DB):
         return c
 
     app = FastAPI(lifespan=lifespan)
+    if POLICY.phishing.enabled:
+        email_router, get_actor_email_alerts = make_router(path, connect, POLICY)
+        app.include_router(email_router)
 
     @app.get("/v1/summary")
     def summary():
@@ -131,7 +136,16 @@ def create_app(path=DB):
                 for r in rows
             ]
             ldap = c.execute("select * from users where actor=?", (actor,)).fetchone()
-            return {**case, "timeline": timeline, "ldap": dict(ldap) if ldap else None}
+            return {
+                **case,
+                "timeline": timeline,
+                "ldap": dict(ldap) if ldap else None,
+                **(
+                    {"email_alerts": get_actor_email_alerts(actor)}
+                    if POLICY.phishing.enabled
+                    else {}
+                ),
+            }
 
     @app.get("/v1/actors/{actor}/series")
     def actor_series(
