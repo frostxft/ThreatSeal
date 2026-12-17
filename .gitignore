@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+*.pyc
+.data/
+*.sqlite*
+*.tar.bz2
+.ruff_cache/

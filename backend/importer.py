@@ -1,0 +1,162 @@
+"""Build a local, replaceable snapshot from extracted CERT r4.2 CSVs."""
+
+import csv
+import hashlib
+import io
+import json
+import sqlite3
+import sys
+import tarfile
+from datetime import datetime
+from pathlib import Path
+from urllib.parse import urlsplit
+
+ROOT = Path(__file__).resolve().parents[1]
+DB = ROOT / ".data/cert.sqlite"
+FIELDS = {
+    "file": "filename",
+    "email": "to cc bcc from size attachments",
+    "device": "activity",
+    "logon": "activity",
+    "http": "url",
+}
+
+
+def labels(path):
+    with tarfile.open(path) as archive:
+        rows = csv.DictReader(
+            io.TextIOWrapper(archive.extractfile("answers/insiders.csv"))
+        )
+        return [r for r in rows if r["dataset"] == "4.2"]
+
+
+def cohort(folder, answers):
+    with (folder / "logon.csv").open("rb") as stream:
+        people = {
+            line.split(b",", 3)[2].decode() for line in stream if line.startswith(b"{")
+        }
+    known = {r["user"] for r in answers}
+
+    def pick(group, n):
+        return sorted(
+            group, key=lambda s: hashlib.sha256(("cp1" + s).encode()).digest()
+        )[:n]
+
+    return set(pick(people & known, 10) + pick(people - known, 40))
+
+
+def normalize(source, r):
+    actor = r["user"].strip()
+    if not actor or not r["id"] or not r["pc"]:
+        raise ValueError
+    ts = datetime.strptime(r["date"], "%m/%d/%Y %H:%M:%S").isoformat()
+    external = 0
+    if source == "email":
+        domains = {
+            a.strip().lower().rsplit("@", 1)[1]
+            for key in ("to", "cc", "bcc")
+            for a in r[key].split(";")
+            if a.strip()
+        }
+        if not domains or "" in domains:
+            raise ValueError
+        outside = sorted(
+            d for d in domains if d != "dtaa.com" and not d.endswith(".dtaa.com")
+        )
+        count = int(r["attachments"])
+        if count < 0:
+            raise ValueError
+        external = count if outside else 0
+        detail = f"{', '.join(outside) or 'Internal'} · {count} attachment(s)"
+    elif source == "http":
+        detail = urlsplit(r["url"]).hostname
+        if not detail:
+            raise ValueError
+    elif source == "file":
+        detail = r["filename"]
+    else:
+        detail = r["activity"]
+    if not detail:
+        raise ValueError
+    return (source, r["id"], actor, ts, r["pc"], detail, external)
+
+
+def ingest(conn, path, source, users):
+    rejected = 0
+    with path.open(encoding="utf-8-sig", errors="replace") as f:
+        keys = f.readline().strip().split(",")
+        required = {"user", "id", "date", "pc", *FIELDS[source].split()}
+        if not required.issubset(keys):
+            raise ValueError(f"{source} missing {required - set(keys)}")
+        for line in f:
+            # Release uses one physical line per event and unquoted account IDs.
+            parts = line.split(",", 3)
+            if len(parts) < 4:
+                rejected += 1
+                continue
+            if not parts[2].strip():
+                rejected += 1
+                continue
+            if parts[2] not in users:
+                continue
+            try:
+                row = normalize(
+                    source, dict(zip(keys, next(csv.reader([line], strict=True))))
+                )
+            except (ValueError, IndexError, KeyError, csv.Error):
+                rejected += 1
+                continue
+            try:
+                conn.execute("insert into events values(?,?,?,?,?,?,?)", row)
+            except sqlite3.IntegrityError:
+                if (
+                    conn.execute(
+                        "select * from events where source=? and id=?", row[:2]
+                    ).fetchone()
+                    != row
+                ):
+                    raise
+    return rejected
+
+
+def build(folder, users, db=DB):
+    db.parent.mkdir(exist_ok=True)
+    tmp = db.with_suffix(".tmp")
+    tmp.unlink(missing_ok=True)
+    c = sqlite3.connect(tmp)
+    try:
+        c.executescript("""create table events(source,id,actor,ts,pc,detail,external,primary key(source,id));
+  create table manifest(data);""")
+        rejected = {}
+        for source in FIELDS:
+            path = folder / (source + ".csv")
+            if path.exists():
+                print("Reading", source, flush=True)
+                rejected[source] = ingest(c, path, source, users)
+        if not c.execute("select 1 from events limit 1").fetchone():
+            raise ValueError("Empty snapshot")
+        c.execute("create index timeline on events(actor,ts,source,id)")
+        c.execute(
+            "insert into manifest values(?)",
+            (
+                json.dumps(
+                    {
+                        "rejected": rejected,
+                        "users": sorted(users),
+                        "missing": sorted(FIELDS.keys() - rejected.keys()),
+                        "release": "CERT r4.2 · synthetic",
+                        "seed": "cp1",
+                        "version": 1,
+                    }
+                ),
+            ),
+        )
+        c.commit()
+    finally:
+        c.close()
+    tmp.replace(db)
+
+
+if __name__ == "__main__":
+    folder = Path(sys.argv[1])
+    build(folder, cohort(folder, labels(folder.parent / "answers.tar.bz2")))
