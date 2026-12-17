@@ -1,78 +1,430 @@
 <!doctype html>
 <html lang="en">
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>ThreatSeal · Investigation desk</title>
-  <link rel="stylesheet" href="/style.css" />
-  <link rel="stylesheet" href="/phishing.css" />
-  <header>
-    <svg
-      width="32"
-      height="36"
-      viewBox="0 0 32 36"
-      fill="none"
-      aria-hidden="true"
-    >
-      <path d="M16 2L30 7V17Q30 27 16 34Q2 27 2 17V7Z" fill="#ffe17b" />
-      <path d="M8 12H24M16 12V25" stroke="#122338" stroke-width="4" /></svg
-    >ThreatSeal<span>Investigation desk</span>
-  </header>
-  <nav id="views" aria-label="Investigation views" hidden>
-    <button id="cases-tab" type="button" aria-pressed="true">Cases</button>
-    <button id="email-tab" type="button" aria-pressed="false">Email threats</button>
-  </nav>
-  <main id="case-view">
-    <div id="summary" role="status">Opening snapshot…</div>
-    <div class="desk">
-      <aside>
-        <h2>Review queue <span id="count"></span></h2>
-        <input
-          id="search"
-          type="search"
-          placeholder="Search name or account ID"
-          aria-label="Search name or account ID"
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>ThreatSeal — Investigation Desk</title>
+    <link rel="preconnect" href="https://d8j0ntlcm91z4.cloudfront.net" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Sora:wght@200;300;400&family=JetBrains+Mono:wght@300;400;500&display=swap"
+    />
+    <link rel="stylesheet" href="/tokens.css" />
+    <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/visuals.css" />
+    <link rel="stylesheet" href="/phishing.css" />
+  </head>
+  <body>
+    <div class="bg-media" aria-hidden="true">
+      <video
+        class="bg-media__video"
+        autoplay
+        muted
+        loop
+        playsinline
+        preload="auto"
+        poster="https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260806_132328_5f9029c8-218f-4489-82b6-29ff2849920e.png"
+      >
+        <source
+          src="https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260806_133255_956f653f-5d80-4b06-abd5-0f46c98b60fa.mp4"
+          type="video/mp4"
         />
-        <div id="queue"></div>
-      </aside>
-      <section
-        id="detail"
-        aria-label="Case details"
-        aria-live="polite"
-      ></section>
+      </video>
+      <div class="bg-scrim"></div>
     </div>
-  </main>
-  <main id="email-view" hidden>
-    <div class="email-header">
-      <h1>Email threats</h1>
-      <button id="email-live-btn" type="button" aria-pressed="false">Live email check</button>
-    </div>
-    <div class="email-layout">
-      <div class="email-panel">
-        <h2>Review queue</h2>
-        <label for="email-source">Source</label>
-        <select id="email-source">
-          <option value="all">All</option><option value="cert">CERT</option>
-          <option value="synthetic">Synthetic</option>
-        </select>
-        <p id="email-status" role="status"></p>
-        <div id="email-flags"></div>
+
+    <section id="hero-view" class="hero" aria-label="ThreatSeal entry">
+      <header class="hero-nav">
+        <a class="hero-nav__logo" href="/">ThreatSeal</a>
+        <div class="hero-nav__cluster">
+          <div class="hero-nav__links">
+            <button type="button" class="hero-nav__link" data-enter="cases">Cases</button>
+            <button type="button" class="hero-nav__link" data-enter="email">Email threats</button>
+            <button type="button" class="hero-nav__link" data-enter="audit">Audit chain</button>
+          </div>
+          <button type="button" class="hero-nav__cta" data-enter="cases">Open desk</button>
+          <button
+            id="heroMenuToggle"
+            class="hamburger"
+            type="button"
+            aria-expanded="false"
+            aria-controls="mobileMenu"
+            aria-label="Open menu"
+          >
+            <span></span>
+            <span></span>
+            <span></span>
+          </button>
+        </div>
+      </header>
+
+      <div
+        id="mobileMenu"
+        class="mobile-menu"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Site menu"
+        aria-hidden="true"
+        inert
+      >
+        <div class="mobile-menu__inner">
+          <button type="button" class="mobile-menu__link" style="--i: 0" data-enter="cases">Cases</button>
+          <button type="button" class="mobile-menu__link" style="--i: 1" data-enter="email">Email threats</button>
+          <button type="button" class="mobile-menu__link" style="--i: 2" data-enter="audit">Audit chain</button>
+          <button type="button" class="mobile-menu__cta" style="--i: 3" data-enter="cases">Open desk</button>
+        </div>
       </div>
-      <div class="email-panel">
-        <section id="email-inspection" aria-label="Email details" aria-live="polite">
-          <p class="email-placeholder">Select an email from the queue to inspect, or click Live email check.</p>
+
+      <div class="hero__body">
+        <div class="panel">
+          <span class="panel__chip">[ Forensic desk ]</span>
+          <h1 class="panel__title">ThreatSeal</h1>
+          <p class="panel__tagline">Insider leak &amp; phishing investigation.</p>
+
+          <form id="hero-form" class="panel__form" action="#" method="post" novalidate>
+            <label for="hero-query" class="sr-only">Account ID or name</label>
+            <input
+              id="hero-query"
+              class="panel__input"
+              type="text"
+              placeholder="Account ID or name (optional)"
+              autocomplete="off"
+            />
+            <button type="submit" class="panel__btn panel__btn--ghost">
+              Proceed to cases
+            </button>
+            <button type="button" class="panel__btn panel__btn--solid" data-enter="cases">
+              Open desk
+            </button>
+          </form>
+
+          <button type="button" class="panel__ref" data-enter="email">
+            Inspect email threats
+          </button>
+        </div>
+      </div>
+
+      <footer class="hero__footer">
+        <p>
+          Scores prioritize investigative leads for human review and are not proof of guilt.
+        </p>
+      </footer>
+    </section>
+
+    <div id="desk-app" class="desk-app" hidden>
+    <header class="topbar">
+      <div class="topbar__inner">
+        <a class="brand" href="/" aria-label="ThreatSeal home">
+          <svg
+            width="22"
+            height="24"
+            viewBox="0 0 32 36"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path
+              d="M16 2L30 7V17Q30 27 16 34Q2 27 2 17V7Z"
+              stroke="#ffffff"
+              stroke-width="2"
+            />
+            <path
+              d="M9 12H23M16 12V24"
+              stroke="#ffffff"
+              stroke-width="2.2"
+            />
+          </svg>
+          <span class="brand__word">ThreatSeal</span>
+          <span class="brand__chip">[ INVESTIGATION DESK ]</span>
+        </a>
+
+        <nav id="views" class="nav" aria-label="Investigation views" hidden>
+          <button
+            id="cases-tab"
+            class="nav__link"
+            type="button"
+            aria-pressed="true"
+          >
+            Cases
+          </button>
+          <button
+            id="email-tab"
+            class="nav__link"
+            type="button"
+            aria-pressed="false"
+          >
+            Email threats
+          </button>
+        </nav>
+
+        <div class="topbar__actions">
+          <button
+            id="audit-chain-btn"
+            class="btn btn--outline"
+            type="button"
+          >
+            Audit chain
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <div class="statusbar">
+      <div class="statusbar__inner">
+        <div id="summary" role="status">Opening snapshot…</div>
+      </div>
+    </div>
+
+    <main id="case-view" class="shell">
+      <div class="desk">
+        <aside class="queue-pane" aria-label="Case review queue">
+          <div class="pane-head">
+            <h2 class="pane-title">Review queue</h2>
+            <span id="count" class="mono-dim" aria-live="polite">0</span>
+          </div>
+
+          <div class="search-wrap">
+            <label for="search" class="sr-only">Search name or account ID</label>
+            <input
+              id="search"
+              class="input-line"
+              type="search"
+              placeholder="Search name or account ID"
+              autocomplete="off"
+            />
+          </div>
+
+          <div
+            id="stage-filters"
+            class="filter-row"
+            role="group"
+            aria-label="Filter queue by stage"
+          ></div>
+
+          <div id="queue" class="queue-list"></div>
+        </aside>
+
+        <section
+          id="detail"
+          class="detail-pane"
+          aria-label="Case details"
+          aria-live="polite"
+        >
+          <p class="empty-note">Select an account from the queue to inspect.</p>
         </section>
-        <form id="email-form" hidden>
-          <h2>Live email check</h2>
-          <p>Paste a raw email or load a synthetic example. Links are shown as text.</p>
-          <div id="email-loaders" class="email-actions"></div>
-          <label for="raw-message">Raw email</label>
-          <textarea id="raw-message" rows="9" maxlength="512000" required></textarea>
-          <button type="submit">Analyze</button>
-          <p id="live-status" role="status"></p>
-        </form>
+      </div>
+    </main>
+
+    <main id="email-view" class="shell" hidden>
+      <div class="desk desk--email">
+        <aside class="queue-pane" aria-label="Email threat queue">
+          <div class="pane-head">
+            <h2 class="pane-title">Email threats</h2>
+            <button
+              id="email-live-btn"
+              class="btn btn--outline btn--sm"
+              type="button"
+              aria-pressed="false"
+            >
+              Live check
+            </button>
+          </div>
+
+          <div
+            id="email-source-filters"
+            class="filter-row"
+            role="group"
+            aria-label="Filter email source"
+          >
+            <button
+              type="button"
+              class="pill"
+              data-source="all"
+              aria-pressed="true"
+            >
+              All
+            </button>
+            <button
+              type="button"
+              class="pill"
+              data-source="cert"
+              aria-pressed="false"
+            >
+              CERT
+            </button>
+            <button
+              type="button"
+              class="pill"
+              data-source="synthetic"
+              aria-pressed="false"
+            >
+              Synthetic
+            </button>
+          </div>
+
+          <p id="email-status" class="status-line" role="status"></p>
+          <div id="email-flags" class="queue-list"></div>
+        </aside>
+
+        <section class="detail-pane" aria-label="Email inspection workspace">
+          <div id="email-inspection" aria-live="polite">
+            <p class="empty-note">
+              Select a message from the queue to inspect, or open Live check to
+              analyze raw email headers locally.
+            </p>
+          </div>
+
+          <div id="email-live-pane" hidden>
+            <div class="live-head">
+              <div>
+                <span class="chip">[ LIVE EMAIL CHECK ]</span>
+                <h1 class="detail-h1">Offline header &amp; content analysis</h1>
+                <p class="muted">
+                  Paste a raw RFC 822 email or load a synthetic fixture.
+                  Everything runs locally; links are displayed as inert text.
+                </p>
+              </div>
+              <button
+                id="email-live-close"
+                class="btn btn--ghost btn--sm"
+                type="button"
+              >
+                Close
+              </button>
+            </div>
+
+            <form id="email-form" class="live-form" novalidate>
+              <div id="email-loaders" class="loader-row"></div>
+              <label for="raw-message" class="field-label">Raw email (RFC 822)</label>
+              <textarea
+                id="raw-message"
+                class="textarea-mono"
+                rows="10"
+                maxlength="512000"
+                placeholder="From: sender@example.com&#10;Subject: ...&#10;&#10;Body text..."
+                required
+              ></textarea>
+              <div class="live-actions">
+                <button type="submit" class="btn btn--solid">Analyze email</button>
+                <p id="live-status" class="status-inline" role="status"></p>
+              </div>
+            </form>
+
+            <div id="email-live-result" aria-live="polite"></div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <div
+      id="audit-modal"
+      class="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="audit-modal-title"
+      hidden
+    >
+      <div class="modal">
+        <div class="modal__head">
+          <div>
+            <span class="chip">[ AUDIT CHAIN ]</span>
+            <h2 id="audit-modal-title" class="modal__title">
+              Export Integrity Verifier
+            </h2>
+          </div>
+          <button
+            id="audit-modal-close"
+            class="btn btn--ghost btn--sm"
+            type="button"
+            aria-label="Close audit verifier"
+          >
+            Close
+          </button>
+        </div>
+
+        <div class="modal__body">
+          <section class="audit-section" aria-label="Local export log chain">
+            <h3 class="section-label">Local chain status</h3>
+            <div class="audit-row">
+              <label for="audit-expected-head" class="sr-only">
+                Expected head SHA-256
+              </label>
+              <input
+                id="audit-expected-head"
+                class="input-line mono"
+                type="text"
+                placeholder="Optional saved latest SHA-256 (64 hex chars)"
+                maxlength="64"
+                autocomplete="off"
+              />
+              <button
+                id="audit-refresh-btn"
+                class="btn btn--outline btn--sm"
+                type="button"
+              >
+                Verify chain
+              </button>
+            </div>
+            <div id="audit-chain-status" class="audit-box" role="status"></div>
+            <div id="audit-recent-list" class="audit-list"></div>
+          </section>
+
+          <section class="audit-section" aria-label="Verify exported case file">
+            <h3 class="section-label">Verify an exported JSON file</h3>
+            <p class="muted">
+              Select a downloaded case JSON file or paste its exact UTF-8 text.
+              Whitespace is included in the SHA-256 digest.
+            </p>
+            <div class="audit-row">
+              <label class="btn btn--outline btn--sm file-label">
+                Choose JSON file
+                <input
+                  id="audit-file-input"
+                  type="file"
+                  accept=".json,application/json"
+                  class="sr-only"
+                />
+              </label>
+              <span id="audit-file-name" class="mono-dim">No file selected</span>
+            </div>
+            <label for="audit-file-text" class="sr-only">
+              Exact exported JSON text
+            </label>
+            <textarea
+              id="audit-file-text"
+              class="textarea-mono"
+              rows="5"
+              placeholder="Or paste exact exported JSON contents here…"
+            ></textarea>
+            <div class="audit-row">
+              <button
+                id="audit-verify-file-btn"
+                class="btn btn--solid btn--sm"
+                type="button"
+              >
+                Verify file
+              </button>
+            </div>
+            <div id="audit-file-result" class="audit-box" role="status"></div>
+          </section>
+        </div>
       </div>
     </div>
-  </main>
-  <script type="module" src="/app.js"></script>
-  <script type="module" src="/phishing.js"></script>
+
+    <footer class="footer">
+      <div class="footer__inner">
+        <span>
+          Scores prioritize investigative leads for human review and are not
+          proof of guilt.
+        </span>
+      </div>
+    </footer>
+    </div>
+
+    <script type="module" src="/hero.js"></script>
+    <script type="module" src="/app.js"></script>
+    <script type="module" src="/phishing.js"></script>
+    <script type="module" src="/audit-modal.js"></script>
+  </body>
 </html>
