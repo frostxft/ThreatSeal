@@ -1,4 +1,5 @@
 import { get } from "./api.js";
+import { eventRange } from "./date-controls.js";
 const el = (tag, text, cls) => {
   const node = document.createElement(tag);
   if (text != null) node.textContent = text;
@@ -30,7 +31,7 @@ function list() {
   for (const item of matches) {
     const button = el("button");
     button.append(
-      el("strong", item.score + " pts"),
+      el("strong", Number(item.score).toFixed(1) + " pts"),
       el("b", item.display_name ?? item.actor),
       item.display_name ? el("small", item.actor) : document.createTextNode(""),
       el("small", item.reason),
@@ -41,6 +42,17 @@ function list() {
     queue.append(button);
   }
 }
+function eventRow(e, hit) {
+  const row = el("article", null, hit ? "hit" : "");
+  row.append(
+    el(hit ? "mark" : "b", e.summary ?? e.detail),
+    el("small", e.ts.replace("T", " ") + " · " + e.pc),
+    el("small", [e.display_name, e.actor, e.source].filter(Boolean).join(" · ")),
+    el("code", e.id),
+  );
+  return row;
+}
+
 async function openCase(actor, day) {
   const seq = ++request;
   selected = actor;
@@ -52,14 +64,37 @@ async function openCase(actor, day) {
   history.replaceState(null, "", "?" + query);
   const path = "investigate/" + encodeURIComponent(actor);
   try {
-    const data = await get(path + "?day=" + encodeURIComponent(day));
+    let data;
+    try {
+      data = await get(path + "?day=" + encodeURIComponent(day));
+    } catch (error) {
+      if (error.status !== 404) throw error;
+    }
     if (seq !== request) return;
     const head = el("div", null, "row"),
       selector = el("select");
     selector.setAttribute("aria-label", "Finding date");
-    for (const d of data.days)
+    const lead = leads.find((item) => item.actor === actor);
+    const days = data?.days ?? lead?.findingDays ?? (lead ? [lead.day] : []);
+    if (data && lead) lead.findingDays = days;
+    if (!days.includes(day)) {
+      selector.append(new Option("Flagged dates", "", true, true));
+      selector.firstChild.disabled = true;
+    }
+    for (const d of days)
       selector.append(new Option(d, d, false, d === day));
     selector.onchange = () => openCase(actor, selector.value);
+    const custom = el("input");
+    custom.type = "date";
+    custom.value = day;
+    custom.setAttribute("aria-label", "Custom activity date");
+    custom.onchange = () => { if (custom.value) openCase(actor, custom.value); };
+    head.append(el("h1", data?.display_name ?? lead?.display_name ?? actor), selector, custom);
+    if (!data) {
+      detail.replaceChildren(head, el("p", "No recorded activity on " + day),
+        ...eventRange(path, day, eventRow));
+      return;
+    }
     const save = el("button", "Export case");
     const receipt = el("p", null, "receipt");
     save.onclick = async () => {
@@ -79,16 +114,19 @@ async function openCase(actor, day) {
         receipt.textContent = "Export failed. Please try again.";
       }
     };
-    head.append(el("h1", data.display_name ?? actor), selector, save);
+    head.append(save);
     detail.replaceChildren(
       head,
       el("small", data.display_name ? [actor, data.role, data.department].filter(Boolean).join(" · ") : ""),
       receipt,
       el(
         "p",
-        data.score +
-          (data.ranking_method ? " baseline points" : " / 100 review points") +
-          " · Activity linked to this account requires human review.",
+        data.score === 0 && data.stage_score > 0
+          ? "Stage score: " + Number(data.stage_score).toFixed(1) +
+            (data.peak_score == null ? "" : " · Account peak baseline: " + Number(data.peak_score).toFixed(1))
+          : Number(data.score).toFixed(1) +
+            (data.ranking_method ? " baseline points" : " / 100 review points") +
+            " · Activity linked to this account requires human review.",
       ),
     );
     const reasons = el("div"),
@@ -97,7 +135,7 @@ async function openCase(actor, day) {
       all = el("button", "Show all activity"),
       title = el("h2");
     tools.append(title, all);
-    detail.append(reasons, tools, events);
+    detail.append(reasons, tools, events, ...eventRange(path, day, eventRow));
     const buttons = [];
     function render(filter = -1, context = false) {
       const keys = new Set(
@@ -110,14 +148,7 @@ async function openCase(actor, day) {
       for (const e of data.events) {
         const hit = keys.has(JSON.stringify([e.source, e.id]));
         if (!hit && !context) continue;
-        const row = el("article", null, hit ? "hit" : "");
-        row.append(
-          el(hit ? "mark" : "b", e.summary ?? e.detail),
-          el("small", e.ts.replace("T", " ") + " · " + e.pc),
-          el("small", [e.display_name, e.actor, e.source].filter(Boolean).join(" · ")),
-          el("code", e.id),
-        );
-        events.append(row);
+        events.append(eventRow(e, hit));
       }
       title.textContent =
         (context ? "Activity" : "Evidence") +
@@ -131,7 +162,7 @@ async function openCase(actor, day) {
     data.reasons.forEach((r, i) => {
       const b = el("button", null, "reason");
       b.append(
-        el("strong", "+" + r.points),
+        el("strong", "+" + Number(r.points).toFixed(1)),
         el("b", r.title),
         el(
           "small",
@@ -147,7 +178,7 @@ async function openCase(actor, day) {
       buttons.push(b);
       reasons.append(b);
     });
-    render();
+    render(-1, data.reasons.length === 0);
   } catch (error) {
     if (seq === request) detail.textContent = error.message;
   }

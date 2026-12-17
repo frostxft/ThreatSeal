@@ -226,3 +226,8 @@ code {
   color: white;
   border-color: var(--blue);
 }
+
+#detail input[type="date"] {
+  width: auto;
+  margin: 0;
+}
