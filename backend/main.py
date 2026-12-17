@@ -139,6 +139,7 @@ def create_app(path=DB):
             return {
                 **case,
                 "timeline": timeline,
+                "narrative": investigation.narrative(timeline),
                 "ldap": dict(ldap) if ldap else None,
                 **(
                     {"email_alerts": get_actor_email_alerts(actor)}
@@ -211,6 +212,35 @@ def create_app(path=DB):
             )
         return sorted(result, key=lambda d: (d["score"], d["day"]), reverse=True)
 
+    @app.get("/v1/investigate/{actor}/events")
+    def investigate_events(
+        actor: str, start: investigation.FromDate, end: investigation.ToDate
+    ):
+        investigation.validate_period(start, end)
+        actor = actor.upper()
+        with closing(connect()) as c:
+            if not c.execute(
+                "select 1 from events where actor=? limit 1", (actor,)
+            ).fetchone():
+                raise HTTPException(404, "Account outside the snapshot")
+            rows = c.execute(
+                "select * from events where actor=? and ts>=? and ts<=? order by ts,source,id",
+                (actor, str(start), f"{end}T23:59:59.999999"),
+            )
+            return {
+                "actor": actor,
+                "from": start,
+                "to": end,
+                "events": list(
+                    describe_events(
+                        c,
+                        (dict(row) for row in rows),
+                        app.state.directory,
+                        app.state.has_owners,
+                    )
+                ),
+            }
+
     @app.get("/v1/investigate/{actor}")
     def investigate(actor: str, day: date):
         actor = actor.upper()
@@ -220,42 +250,49 @@ def create_app(path=DB):
                 score = c.execute(
                     "select * from scores where actor=? and day=?", (actor, str(day))
                 ).fetchone()
-                if score is None:
-                    raise HTTPException(404, "No activity for this account and day")
                 case = {
                     "day": str(day),
-                    "score": score["self_z"],
-                    "stage_score": score["score"],
+                    "score": round(score["self_z"], 2) if score is not None else 0,
+                    "stage_score": round(score["score"], 2) if score is not None else 0,
                     "ranking_method": "peak_self_baseline",
-                    "reasons": investigation.day_reasons(score),
+                    "reasons": investigation.day_reasons(score)
+                    if score is not None
+                    else [],
                 }
                 days = [
                     r[0]
                     for r in c.execute(
                         """select day from scores where actor=?
-                       and (day=? or self_z>0 or score>0) order by day desc""",
-                        (actor, str(day)),
+                       and (self_z>0 or score>0) order by day desc""",
+                        (actor,),
                     )
                 ]
             else:
                 stored = app.state.cases.get(actor, {})
-                case = stored.get(day.isoformat())
-                if not case:
-                    raise HTTPException(404, "No finding for this account and day")
+                case = stored.get(
+                    day.isoformat(), {"day": str(day), "score": 0, "reasons": []}
+                )
                 days = sorted(stored, reverse=True)
             rows = c.execute(
                 "select * from events where actor=? and ts>=? and ts<? order by ts,source,id",
                 (
                     actor,
-                    str(day - timedelta(days=1)) + "T22:50:00",
-                    str(day + timedelta(days=1)),
+                    f"{day - timedelta(days=1)}T22:50:00"
+                    if day > date.min
+                    else str(day),
+                    f"{day}T23:59:59.999999",
                 ),
             )
             events = {(r["source"], r["id"]): dict(r) for r in rows}
             if app.state.scored:
                 events.update(investigation.evidence_events(c, case["reasons"]))
+            if not case["reasons"] and not any(
+                e["ts"].startswith(str(day)) for e in events.values()
+            ):
+                raise HTTPException(404, "No activity for this account and day")
             return dict(
                 actor=actor,
+                peak_score=app.state.ranking.get(actor, {}).get("score"),
                 **person(app.state.directory, actor),
                 days=days,
                 **case,

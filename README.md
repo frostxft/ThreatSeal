@@ -28,7 +28,7 @@ The importer writes .data/cert-v2.sqlite. The context command writes .data/conte
 uv run python -m backend.presentation "$CERT_DIR/r4.2"
 ```
 
-Reopen [the desk](http://127.0.0.1:8080) with just the last command after the first import. [Interactive API docs](http://127.0.0.1:8080/docs) describe the local routes. The app has no user authentication. Keep it on loopback.
+Reopen [the desk](http://127.0.0.1:8080) after import with `uv run uvicorn backend.main:app --host 127.0.0.1 --port 8080`. [Interactive API docs](http://127.0.0.1:8080/docs) describe the local routes. The app has no user authentication. Keep it on loopback.
 
 ## Review a finding
 
@@ -55,3 +55,14 @@ The cohort contains all 70 scenario accounts and 230 background accounts in seed
 ## Frontend handoff
 
 Edit frontend/index.html, style.css and app.js directly. No Node build is required. The read API lives in backend/main.py. The client groups evidence by source and record ID. Keep that pair together when replacing the timeline.
+
+
+## Phishing and export verification
+
+Open [Email threats](http://127.0.0.1:8080/?view=email) for the local CERT queue and an opt-in synthetic demo. Send raw email or structured JSON to `POST /v1/email/analyze` for an offline check. Open [export verification](http://127.0.0.1:8080/v1/exports/verify) to inspect the local chain. The optional expected_head parameter compares with a checksum saved separately.
+
+New snapshot imports create an index on (source, actor, ts). To add it to an existing snapshot, run the following with the server stopped. This takes extra disk space and can be skipped for the demo.
+
+```sh
+sqlite3 .data/cert-v2.sqlite 'create index if not exists idx_events_source_actor on events(source, actor, ts);'
+```

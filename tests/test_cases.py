@@ -104,9 +104,13 @@ class CaseAPI(unittest.TestCase):
                     ).status_code,
                     422,
                 )
-                events = client.get("/v1/investigate/A", params={"day": day}).json()[
-                    "events"
-                ]
+                details = client.get("/v1/investigate/A", params={"day": day}).json()
+                self.assertEqual(details["peak_score"], 10)
+                self.assertEqual(details["stage_score"], 7)
+                narrative = client.get("/v1/cases/A").json()["narrative"]
+                self.assertIn("possible misuse", narrative.lower())
+                self.assertIn(day, narrative)
+                events = details["events"]
                 self.assertEqual(
                     [(e["id"], e["actor"]) for e in events], [("a", "A"), ("e", "C")]
                 )

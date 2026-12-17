@@ -54,8 +54,11 @@ k,01/02/2010 00:05:00,B,P,https://other.org/?PRIVATE
                 case = client.get("/v1/investigate/A?day=2010-01-02").json()
                 self.assertEqual([e["id"] for e in case["events"]], ["e", "h", "a"])
                 self.assertNotIn("PRIVATE", str(case))
+                unflagged = client.get("/v1/investigate/B?day=2010-01-02")
+                self.assertEqual(unflagged.status_code, 200)
+                self.assertEqual(unflagged.json()["reasons"], [])
                 self.assertEqual(
-                    client.get("/v1/investigate/B?day=2010-01-02").status_code, 404
+                    client.get("/v1/investigate/B?day=2010-01-03").status_code, 404
                 )
 
     def test_conflicting_input(self):

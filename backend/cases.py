@@ -88,6 +88,29 @@ def day_reasons(row):
     ]
 
 
+def narrative(timeline):
+    findings = sorted(
+        (
+            (reason["contribution"], day["day"], reason["title"])
+            for day in timeline
+            for reason in day["reasons"]
+        ),
+        key=lambda item: (-item[0], item[1], item[2]),
+    )
+    chosen = {}
+    for _, day, title in findings:
+        chosen.setdefault(title, day)
+        if len(chosen) == 2:
+            break
+    if not chosen:
+        return "The account ranked on its change from past activity. No stage reason matched in this window."
+    observations = " and ".join(f"“{title}” on {day}" for title, day in chosen.items())
+    prefix = (
+        "The strongest signal was" if len(chosen) == 1 else "The strongest signals were"
+    )
+    return f"{prefix} {observations}. Review the linked records to determine what happened."
+
+
 def score_range(conn, actor, start, end):
     return conn.execute(
         "select * from scores where actor=? and day between ? and ? order by day",

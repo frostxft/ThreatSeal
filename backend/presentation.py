@@ -82,7 +82,21 @@ def summarize(event):
     if source == "file":
         if event.get("file_header_type") == "exe" or event.get("file_ext") == "exe":
             return f"Executable copied to USB: {detail} (Windows EXE)"
-        return f"File copied to USB: {detail}"
+        kind = event.get("file_header_type")
+        extension = event.get("file_ext") or detail.rpartition(".")[2].lower()
+        # Office Open XML shares ZIP magic bytes. Prefer its specific extension.
+        if (
+            extension in {"docx", "xlsx", "pptx", "doc", "xls", "ppt"}
+            or kind == "office"
+        ):
+            label = "Office document"
+        elif extension == "pdf" or kind == "pdf":
+            label = "PDF document"
+        elif extension == "zip" or kind == "zip":
+            label = "ZIP archive"
+        else:
+            label = "File"
+        return f"{label} copied to USB: {detail}"
     if source == "http":
         tagged = "leak" in (event.get("tags") or "").split(",")
         return f"Visited {'leak/watchlisted site' if tagged else 'website'}: {detail}"

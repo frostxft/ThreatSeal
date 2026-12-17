@@ -139,3 +139,14 @@ Example request body:
 ```json
 {"case_json":"<exact exported JSON contents>","expected_head":null}
 ```
+
+## Case presentation and email grouping
+
+- Case detail includes narrative, a short explanation based on the strongest evidence in the case window. Day investigations include peak_score, the account's maximum self-baseline score, or null. The daily score and stage_score are rounded to two decimals and represent distinct signals.
+- Email flags default to dedupe=true. Matching CERT sender, workstation, source date and top reason are grouped within the retained catalog after filters and before the response limit. duplicate_count is the group size, including the returned email. Use dedupe=false for individual flags. Email alerts include suspected_actor_name when LDAP resolves it.
+
+## Custom investigation dates
+
+Use GET /v1/investigate/{actor}?day=YYYY-MM-DD for any recorded activity day. A day without findings still returns summarized events when present. No recorded activity returns 404.
+
+GET /v1/investigate/{actor}/events?from=YYYY-MM-DD&to=YYYY-MM-DD returns actor, from, to and events. The window includes both dates, covers at most 60 calendar days and uses the same event summaries, LDAP context and source IDs as the day view. Range results contain the selected account's own recorded activity. The day view can also include linked evidence from other accounts or dates.

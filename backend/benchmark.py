@@ -18,6 +18,7 @@ from sklearn.metrics import (
     precision_recall_curve,
     roc_auc_score,
 )
+from sklearn.neural_network import MLPRegressor
 
 from .detector import index
 from .features import boundaries
@@ -65,9 +66,35 @@ def select(validation):
     )
 
 
-def load(c):
+def autoencoder_scores(c, cutoff):
+    """Fit on the same causal z inputs as Isolation Forest, training days only."""
+    keys, vectors = [], []
+    for actor, day, vals, stats in c.execute(
+        "select actor,day,vals,stats from daily order by actor,day"
+    ):
+        bands = json.loads(stats)
+        source = bands["own"] or bands["peer"]
+        vectors.append(source[2] if source else [0.0] * len(json.loads(vals)))
+        keys.append((actor, day))
+    matrix = np.asarray(vectors)
+    train = matrix[np.array([day < cutoff for _, day in keys])]
+    model = MLPRegressor(hidden_layer_sizes=(12, 4, 12), max_iter=300, random_state=42)
+    model.fit(train, train)
+    errors = np.mean((matrix - model.predict(matrix)) ** 2, axis=1)
+    return dict(zip(keys, errors, strict=True))
+
+
+def load(c, autoencoder=False):
     legacy = index(c)
     data = []
+    neural = (
+        autoencoder_scores(
+            c,
+            boundaries(*c.execute("select min(day),max(day) from daily").fetchone())[1],
+        )
+        if autoencoder
+        else {}
+    )
     for r in c.execute("select * from scores order by actor,day"):
         row = dict(r)
         old = legacy[row["actor"]].get(row["day"], {})
@@ -81,6 +108,8 @@ def load(c):
         row["reasons"] = json.loads(row["reasons"])
         row["hr_day"] = row["score"] * (1.5 if row["hr"] else 1)
         row["hybrid"] = row["score"] * (0.8 + 0.4 * row["model"])
+        if neural:
+            row["autoencoder"] = neural[row["actor"], row["day"]]
         data.append(row)
     return data
 
@@ -130,7 +159,7 @@ def rank(rows, kind):
 def evidence(row, kind):
     if kind == "old":
         return set(map(tuple, row["old_refs"]))
-    if kind in ("model", "self_z", "peer_z"):
+    if kind in ("model", "autoencoder", "self_z", "peer_z"):
         return set()
     return {
         tuple(ref)
@@ -174,7 +203,7 @@ def measure(rows, kind, targets, threshold):
             linked.update(evidence(row, kind))
     result["event"] = (
         ratio(len(linked & refs), len(refs))
-        if kind not in ("model", "peer_z", "self_z")
+        if kind not in ("model", "autoencoder", "peer_z", "self_z")
         else None
     )
     detections = {}
@@ -227,6 +256,8 @@ def evaluate(data, events):
         "model",
         "hybrid",
     ]
+    if "autoencoder" in data[0]:
+        kinds.append("autoencoder")
     thresholds = {
         kind: float(np.quantile(rank(train, kind)[0], 0.99)) for kind in kinds
     }
@@ -246,7 +277,7 @@ def evaluate(data, events):
             "scenarios": [list(targets[1].values()).count(s) for s in "123"],
         }
         for kind in kinds:
-            if name == "full" and kind in ("hr", "model", "hybrid"):
+            if name == "full" and kind in ("hr", "model", "hybrid", "autoencoder"):
                 continue
             report[name][kind] = measure(rows, kind, targets, thresholds[kind])
         if name == "validation":
@@ -258,6 +289,6 @@ def evaluate(data, events):
 
 if __name__ == "__main__":
     with sqlite3.connect(DB) as c:
-        data = load(c)
+        data = load(c, autoencoder=True)
     report = evaluate(data, truth(Path(sys.argv[1])))
     DB.with_name("v2-results.json").write_text(json.dumps(report, indent=2))

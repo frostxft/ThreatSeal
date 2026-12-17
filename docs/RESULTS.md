@@ -23,8 +23,11 @@ Time to detect starts at the scenario account's earliest answer event and uses t
 | Campaign without watchlists | 0.832 | 0.068 | 5.0% / 4.0% / 5.0% | 0.0% / 20.0% / 15.0% | 0.0% / 15.4% / 23.1% | 25.0% / 25.0% / 0.0% | 21.6% | 33.5 (4) |
 | Campaign + watchlists | 0.811 | 0.056 | 15.0% / 16.0% / 10.0% | 20.0% / 20.0% / 10.0% | 7.7% / 15.4% / 15.4% | 25.0% / 12.5% / 0.0% | 11.6% | 0.0 (8) |
 | Campaign + retrospective HR | 0.821 | 0.076 | 25.0% / 20.0% / 12.0% | 40.0% / 30.0% / 20.0% | 15.4% / 23.1% / 30.8% | 25.0% / 37.5% / 0.0% | 32.6% | 0 (9) |
+| Neural autoencoder | 0.913 | 0.079 | 15.0% / 10.0% / 8.0% | 60.0% / 30.0% / 20.0% | 23.1% / 23.1% / 30.8% | 50.0% / 12.5% / 100.0% | — | 7.0 (4) |
 | Isolation Forest | 0.883 | 0.050 | 5.0% / 6.0% / 5.0% | 20.0% / 30.0% / 25.0% | 7.7% / 23.1% / 38.5% | 75.0% / 12.5% / 100.0% | — | 6.5 (2) |
 | Campaign + model (selected) | 0.812 | 0.056 | 10.0% / 16.0% / 11.0% | 20.0% / 20.0% / 10.0% | 7.7% / 15.4% / 15.4% | 25.0% / 12.5% / 0.0% | 11.6% | 0.0 (8) |
+
+The neural autoencoder uses a 12–4–12 MLP fitted on the training z-feature rows. Mean squared reconstruction error ranks held-out rows. Its comparison was added after the app ranking decision and does not enter model selection.
 
 ## Full timeline
 

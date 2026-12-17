@@ -135,6 +135,9 @@ def build(folder, users, db=DB, scenario_count=None):
             raise ValueError("Empty snapshot")
         c.execute("create index timeline on events(actor,ts,source,id)")
         c.execute(
+            "create index if not exists idx_events_source_actor on events(source,actor,ts)"
+        )
+        c.execute(
             "insert into manifest values(?)",
             (
                 json.dumps(

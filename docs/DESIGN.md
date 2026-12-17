@@ -1,4 +1,4 @@
-# ThreatSeal · Checkpoint 1 design
+# ThreatSeal · Checkpoints 1 and 2 design
 
 ## Data and ranking
 
@@ -27,3 +27,12 @@ Each export serializes the case and prior export digest as deterministic JSON fo
 - Le, Zincir-Heywood and Heywood (2020), [Analyzing Data Granularity Levels for Insider Threat Detection Using Machine Learning](https://doi.org/10.1109/TNSM.2020.2967721).
 - Glasser and Lindauer (2013), [Bridging the Gap: A Pragmatic Approach to Generating Insider Threat Data](https://doi.org/10.1109/SPW.2013.37).
 - Liu, Ting and Zhou (2008), [Isolation Forest](https://doi.org/10.1109/ICDM.2008.17).
+
+
+## Phishing and evidence integrity
+
+The policy-gated backend/phishing module reads CERT metadata alongside raw analysis fixtures. It examines all From mailboxes, identifies unsafe link schemes as inert diagnostics, and separates live header claims from missing CERT authentication data. Authentication-Results is a claim whose trust depends on the receiving boundary. [RFC 8601](https://www.rfc-editor.org/rfc/rfc8601)
+
+New export log records include the actor, case day and UTC export time alongside the predecessor digest. Read-only verification checks the chain and retained bytes. The log supports evidence handling and requires a separately saved checksum to detect complete replacement or loss of the tail. [NIST SP 800-86](https://csrc.nist.gov/pubs/sp/800/86/final)
+
+The seven nullable event columns endpoint, object_id, token_owner, object_owner, status, device_fingerprint and file_hash reserve room for future API, device and file evidence. They currently supply no authorization controls or new detectors. [OWASP API1:2023](https://owasp.org/API-Security/editions/2023/en/0xa1-broken-object-level-authorization/)
