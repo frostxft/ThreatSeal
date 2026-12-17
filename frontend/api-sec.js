@@ -881,6 +881,9 @@ function init() {
       const views = el("views");
       if (views) views.hidden = false;
       apiTab.hidden = false;
+      for (const link of document.querySelectorAll('[data-enter="api"], .simulate-case')) {
+        link.hidden = false;
+      }
       if (summaryEl) summaryEl.textContent = formatSummary(data);
       const params = new URL(location.href).searchParams;
       if (params.get("view") === "api") {

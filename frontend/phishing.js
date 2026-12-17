@@ -1,30 +1,42 @@
+import { get, postJson } from "./api.js";
+
 const el = (id) => document.getElementById(id);
-const add = (parent, tag, text, cls) => {
+
+function add(parent, tag, text, cls) {
   const item = document.createElement(tag);
-  item.textContent = text;
   if (cls) item.className = cls;
+  if (text !== null && text !== undefined) item.textContent = String(text);
   parent.append(item);
   return item;
-};
-
-async function get(path, options) {
-  const response = await fetch("/v1/email" + path, options);
-  if (!response.ok) throw new Error("The email check is unavailable or the input is invalid.");
-  return response.json();
 }
 
-const inspection = el("email-inspection");
+const views = el("views");
+const casesTab = el("cases-tab");
+const emailTab = el("email-tab");
+const caseView = el("case-view");
+const emailView = el("email-view");
+const sourceFilters = el("email-source-filters");
 const status = el("email-status");
-const input = el("raw-message");
-const form = el("email-form");
+const queue = el("email-flags");
+const inspection = el("email-inspection");
 const liveBtn = el("email-live-btn");
-const overview = el("email-overview");
-const kindSelect = el("email-kind");
+const livePane = el("email-live-pane");
+const liveClose = el("email-live-close");
+const liveResult = el("email-live-result");
+const liveStatus = el("live-status");
+const loaders = el("email-loaders");
+const form = el("email-form");
+const input = el("raw-message");
+
+let activeSource = "all";
 let listRequest = 0;
 let detailRequest = 0;
 let loadedSample = null;
 let selectedId = null;
+let liveMode = false;
 
+const overview = el("email-overview");
+let activeKind = "all";
 const IMP_CATS = new Set(["impersonation", "lookalike"]);
 const SUS_CATS = new Set(["auth_header", "lure_content", "behavioral"]);
 const hasImp = (item) => (item.categories || []).some((c) => IMP_CATS.has(c));
@@ -36,7 +48,7 @@ function renderOverview(items) {
   const flagged = items.filter((i) => (i.score || 0) > 0);
   const susCount = flagged.filter(hasSus).length;
   const impCount = flagged.filter(hasImp).length;
-  const activeKind = kindSelect?.value || "all";
+
   const cards = [
     {
       kind: "suspicious",
@@ -62,40 +74,10 @@ function renderOverview(items) {
     head.append(document.createTextNode(c.title));
     add(btn, "small", c.desc);
     btn.addEventListener("click", () => {
-      if (kindSelect) {
-        kindSelect.value = kindSelect.value === c.kind ? "all" : c.kind;
-      }
+      activeKind = activeKind === c.kind ? "all" : c.kind;
       refresh();
     });
   }
-}
-
-function setSelected(id, live) {
-  selectedId = id;
-  liveBtn.setAttribute("aria-pressed", String(live));
-  for (const btn of el("email-flags").querySelectorAll("button")) {
-    btn.setAttribute("aria-pressed", String(!live && btn.dataset.id === id));
-  }
-}
-
-function openLiveCheck() {
-  ++detailRequest;
-  setSelected(null, true);
-  form.hidden = false;
-  inspection.hidden = true;
-  inspection.replaceChildren();
-  el("live-status").textContent = "";
-  input.focus();
-}
-
-function pill(parent, item) {
-  const row = add(parent, "div", "", "email-pill-row");
-  const vLabel = item.verdict === "high" ? "High risk" : item.verdict === "medium" ? "Medium risk" : "Low risk";
-  add(row, "span", vLabel + " · " + item.score, "email-pill " + item.verdict);
-  if (hasImp(item)) add(row, "span", "Impersonation", "email-pill kind-imp");
-  if (hasSus(item)) add(row, "span", "Suspicious", "email-pill kind-sus");
-  if (item.duplicate_count > 1) add(row, "span", "×" + item.duplicate_count, "email-pill");
-  if (item.synthetic) add(row, "span", "Synthetic", "email-pill");
 }
 
 function plainEmailReason(r) {
@@ -187,180 +169,6 @@ function plainEmailReason(r) {
   }
 }
 
-function show(item) {
-  inspection.replaceChildren();
-  add(inspection, "h2", item.subject || item.display_name || item.sender || "Email inspection");
-  pill(inspection, item);
-
-  // Plain-English headline summary
-  const plainReasons = (item.reasons || []).map((r) => ({ ...r, ...plainEmailReason(r) }));
-  if (plainReasons.length) {
-    const topTitles = plainReasons.slice(0, 3).map((r) => r.title.toLowerCase());
-    const verdictIntro =
-      item.verdict === "high" ? "High risk:" : item.verdict === "medium" ? "Worth checking:" : "Low risk:";
-    const joined =
-      topTitles.length === 1
-        ? topTitles[0]
-        : topTitles.slice(0, -1).join(", ") + " and " + topTitles[topTitles.length - 1];
-    const extra = plainReasons.length > 3 ? ` (+${plainReasons.length - 3} more)` : "";
-    add(inspection, "div", `${verdictIntro} ${joined}${extra}.`, "email-summary-box");
-  } else {
-    add(inspection, "div", "Looks clean — no suspicious or impersonation signs matched.", "email-summary-box");
-  }
-
-  // At-a-glance email details
-  const hdr = item.headers || {};
-  const meta = [];
-  const fromStr = [item.display_name, item.sender].filter(Boolean).join(" <") + (item.display_name && item.sender ? ">" : "");
-  if (fromStr) meta.push(["From", fromStr, false]);
-  if (hdr.reply_to && hdr.reply_to !== item.sender) meta.push(["Replies go to", hdr.reply_to, true]);
-  if (hdr.return_path && hdr.return_path !== item.sender) meta.push(["Return-Path", hdr.return_path, false]);
-  if (item.ts) meta.push(["Time", item.ts.replace("T", " "), false]);
-  if (item.recipients_preview?.length) meta.push(["To / Domains", item.recipients_preview.join(", "), false]);
-  if (item.attachments?.length) meta.push(["Attachments", item.attachments.join(", "), true]);
-  if (meta.length) {
-    const dl = add(inspection, "dl", "", "email-meta-grid");
-    for (const [k, v, warn] of meta) {
-      add(dl, "dt", k);
-      add(dl, "dd", v, warn ? "email-meta-warn" : "");
-    }
-  }
-
-  // Visual security-check strip
-  const authRow = add(inspection, "div", "", "email-auth-row");
-  add(authRow, "strong", "Security checks:");
-  if (item.auth_status === "not_present_in_source") {
-    add(authRow, "span", "Not included in CERT logs", "email-pill auth-none");
-  } else {
-    const authMap = hdr.auth || {};
-    for (const m of ["spf", "dkim", "dmarc"]) {
-      const val = authMap[m] || "not_present";
-      const cls = val === "pass" ? "auth-pass" : val === "fail" || val === "softfail" ? "auth-fail" : "auth-none";
-      const text = val === "not_present" ? `${m.toUpperCase()}: —` : `${m.toUpperCase()}: ${val.toUpperCase()}`;
-      add(authRow, "span", text, "email-pill " + cls);
-    }
-    if (item.auth_status === "header_claims_unverified") {
-      add(authRow, "small", "(from email header — unverified)");
-    }
-  }
-
-  if (item.linked_case_url?.startsWith("/?actor=")) {
-    const link = add(inspection, "a", "Open linked investigation →", "email-case-link");
-    link.href = item.linked_case_url;
-  }
-
-  if (plainReasons.length) {
-    add(inspection, "h3", "Why it was flagged (" + plainReasons.length + ")");
-    const list = add(inspection, "ul", "", "email-reason-list");
-    for (const r of plainReasons) {
-      const li = add(list, "li", "", "sev-" + (r.severity || "low"));
-      const head = add(li, "strong", "");
-      add(head, "span", r.title);
-      add(head, "span", "+" + r.points);
-      add(li, "small", r.detail);
-    }
-  }
-
-  if (item.body_preview) {
-    add(inspection, "h3", "Message body (read-only text)");
-    add(inspection, "pre", item.body_preview, "email-body-box");
-  } else if (item.source === "cert") {
-    add(
-      inspection,
-      "p",
-      "Message body not stored — CERT r4.2 contains only keyword tokens, and ThreatSeal retains metadata only for privacy.",
-      "email-body-note",
-    );
-  }
-}
-
-async function openFlag(item) {
-  const request = ++detailRequest;
-  setSelected(item.id, false);
-  form.hidden = true;
-  inspection.hidden = false;
-  inspection.textContent = "Loading email details…";
-  try {
-    const result = await get("/" + encodeURIComponent(item.id));
-    if (request === detailRequest) show(result);
-  } catch (error) {
-    if (request === detailRequest) {
-      inspection.textContent = error.message;
-      status.textContent = error.message;
-    }
-  }
-}
-
-async function refresh() {
-  const request = ++listRequest;
-  const queue = el("email-flags");
-  queue.replaceChildren();
-  status.textContent = "Loading email alerts…";
-  try {
-    const rawItems = await get("/flags?limit=200&source=" + el("email-source").value);
-    if (request !== listRequest) return;
-    renderOverview(rawItems);
-    const kind = kindSelect?.value || "all";
-    const items = rawItems
-      .filter((item) => {
-        if (kind === "impersonation") return (item.score || 0) > 0 && hasImp(item);
-        if (kind === "suspicious") return (item.score || 0) > 0 && hasSus(item);
-        return true;
-      })
-      .slice(0, 50);
-    status.textContent = items.length ? items.length + " messages in this view" : "No messages in this view.";
-    for (const item of items) {
-      const row = add(queue, "button", "");
-      row.type = "button";
-      row.dataset.id = item.id;
-      row.setAttribute("aria-pressed", String(item.id === selectedId));
-      add(row, "strong", item.subject || item.display_name || item.sender || item.id);
-      pill(row, item);
-      add(row, "small", item.top_reason || "No configured signals");
-      row.addEventListener("click", () => openFlag(item));
-    }
-  } catch (error) {
-    if (request === listRequest) status.textContent = error.message;
-  }
-}
-
-function switchView(email) {
-  el("case-view").hidden = email;
-  el("email-view").hidden = !email;
-  el("cases-tab").setAttribute("aria-pressed", String(!email));
-  el("email-tab").setAttribute("aria-pressed", String(email));
-  const url = new URL(location.href);
-  if (email) url.searchParams.set("view", "email");
-  else url.searchParams.delete("view");
-  history.replaceState(null, "", url);
-  if (email) refresh();
-}
-
-form.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const request = ++detailRequest;
-  const liveStatus = el("live-status");
-  const button = form.querySelector('[type="submit"]');
-  const raw = input.value;
-  const isFixture = loadedSample === raw;
-  liveStatus.textContent = "Checking email…";
-  button.disabled = true;
-  try {
-    const item = await get("/analyze", {
-      method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({raw_eml: raw}),
-    });
-    if (request === detailRequest) {
-      inspection.hidden = false;
-      show({...item, synthetic: isFixture});
-    }
-    liveStatus.textContent = "Check complete";
-  } catch (error) {
-    liveStatus.textContent = error.message;
-  } finally {
-    button.disabled = false;
-  }
-});
-
 function sampleToEml(sample) {
   if (sample.raw_eml) return sample.raw_eml;
   const p = sample.payload || {};
@@ -381,33 +189,355 @@ function sampleToEml(sample) {
   return lines.join("\n");
 }
 
-try {
-  const fixtures = await get("/samples");
-  const featured = [
-    ["combined", "IT Support spoof"],
-    ["ceo", "CEO fraud"],
-    ["lookalike", "Lookalike + SPF fail"],
-    ["credential", "Credential reset"],
-    ["newsletter", "Benign newsletter"],
-  ];
-  for (const [id, title] of featured) {
-    const sample = fixtures.find((item) => item.id === id);
-    if (!sample) continue;
-    const button = add(el("email-loaders"), "button", title);
-    button.type = "button";
-    button.addEventListener("click", () => {
-      input.value = loadedSample = sampleToEml(sample);
-      input.focus();
-    });
+function syncQueueSelection() {
+  if (!queue) return;
+  for (const btn of queue.querySelectorAll("button")) {
+    btn.setAttribute("aria-pressed", String(!liveMode && btn.dataset.id === selectedId));
   }
-  el("views").hidden = false;
-  el("cases-tab").addEventListener("click", () => switchView(false));
-  el("email-tab").addEventListener("click", () => switchView(true));
-  liveBtn.addEventListener("click", openLiveCheck);
-  el("email-source").addEventListener("change", refresh);
-  if (kindSelect) kindSelect.addEventListener("change", refresh);
-  const initialEmail = new URL(location.href).searchParams.get("view") === "email";
-  if (initialEmail) switchView(true);
+}
+
+function setLiveMode(enabled) {
+  liveMode = enabled;
+  if (liveBtn) liveBtn.setAttribute("aria-pressed", String(enabled));
+  if (livePane) livePane.hidden = !enabled;
+  if (inspection) inspection.hidden = enabled;
+  syncQueueSelection();
+  if (enabled) {
+    ++detailRequest;
+    if (liveStatus) liveStatus.textContent = "";
+    if (input) input.focus();
+  }
+}
+
+function appendBadges(parent, item) {
+  const verdict = String(item.verdict || "low").toLowerCase();
+  const verdictText = verdict.toUpperCase() + " · " + (item.score ?? 0);
+  add(parent, "span", verdictText, "email-badge email-badge--" + verdict);
+  if (hasImp(item)) add(parent, "span", "Impersonation", "email-badge");
+  if (hasSus(item)) add(parent, "span", "Suspicious", "email-badge");
+  if (item.duplicate_count > 1) {
+    add(parent, "span", "×" + item.duplicate_count, "email-badge email-badge--dup");
+  }
+  if (item.synthetic) {
+    add(parent, "span", "SYNTHETIC", "email-badge email-badge--synthetic");
+  }
+}
+
+function renderAuthStrip(parent, item) {
+  const section = add(parent, "div", "", "email-auth");
+  add(section, "h3", "Authentication claims", "email-section-title");
+  const grid = add(section, "div", "", "auth-strip");
+  const claims = item.headers?.auth || {};
+  const isCertMissing = item.auth_status === "not_present_in_source";
+
+  for (const proto of ["spf", "dkim", "dmarc"]) {
+    const raw = String(claims[proto] || "not_present").toLowerCase();
+    let label = "NOT PRESENT";
+    let stateCls = "auth-cell--muted";
+
+    if (isCertMissing) {
+      label = "NOT PRESENT IN CERT SOURCE";
+      stateCls = "auth-cell--muted";
+    } else if (raw === "pass") {
+      label = "PASS (UNVERIFIED)";
+      stateCls = "auth-cell--ok";
+    } else if (raw === "fail" || raw === "softfail") {
+      label = raw.toUpperCase();
+      stateCls = "auth-cell--err";
+    }
+
+    const cell = add(grid, "div", "", "auth-cell " + stateCls);
+    add(cell, "span", proto.toUpperCase(), "auth-cell__proto");
+    add(cell, "span", label, "auth-cell__state");
+  }
+
+  const note = isCertMissing
+    ? "Not present in CERT source — CERT r4.2 omits SPF, DKIM, and DMARC headers."
+    : item.auth_status === "header_claims_unverified"
+      ? "Header claims supplied by the message are unverified."
+      : "No SPF, DKIM, or DMARC claims were present.";
+  add(section, "p", note, "email-auth__note");
+}
+
+function renderInspection(target, item) {
+  if (!target) return;
+  target.replaceChildren();
+
+  const card = add(target, "div", "", "email-detail");
+  const head = add(card, "div", "", "email-detail__head");
+  add(
+    head,
+    "h2",
+    item.subject || item.display_name || item.sender || "Email inspection",
+    "email-detail__title",
+  );
+  const badges = add(head, "div", "", "email-badges");
+  appendBadges(badges, item);
+
+  // Plain-English headline summary
+  const plainReasons = (item.reasons || []).map((r) => ({ ...r, ...plainEmailReason(r) }));
+  if (plainReasons.length) {
+    const topTitles = plainReasons.slice(0, 3).map((r) => r.title.toLowerCase());
+    const verdictIntro =
+      item.verdict === "high" ? "High risk:" : item.verdict === "medium" ? "Worth checking:" : "Low risk:";
+    const joined =
+      topTitles.length === 1
+        ? topTitles[0]
+        : topTitles.slice(0, -1).join(", ") + " and " + topTitles[topTitles.length - 1];
+    const extra = plainReasons.length > 3 ? ` (+${plainReasons.length - 3} more)` : "";
+    add(card, "div", `${verdictIntro} ${joined}${extra}.`, "email-summary-box");
+  } else {
+    add(card, "div", "Looks clean — no suspicious or impersonation signs matched.", "email-summary-box");
+  }
+
+  // At-a-glance email details
+  const hdr = item.headers || {};
+  const meta = [];
+  const fromStr = [item.display_name, item.sender].filter(Boolean).join(" <") + (item.display_name && item.sender ? ">" : "");
+  if (fromStr) meta.push(["From", fromStr, false]);
+  if (hdr.reply_to && hdr.reply_to !== item.sender) meta.push(["Replies go to", hdr.reply_to, true]);
+  if (hdr.return_path && hdr.return_path !== item.sender) meta.push(["Return-Path", hdr.return_path, false]);
+  if (item.ts) meta.push(["Time", item.ts.replace("T", " "), false]);
+  if (meta.length) {
+    const dl = add(card, "dl", "", "email-meta-grid");
+    for (const [k, v, warn] of meta) {
+      add(dl, "dt", k);
+      add(dl, "dd", v, warn ? "email-meta-warn" : "");
+    }
+  }
+
+  const metaParts = [
+    item.workstation,
+  ].filter(Boolean);
+  const metaRow = add(card, "div", "", "email-meta");
+  if (metaParts.length) {
+    add(metaRow, "span", metaParts.join(" · "), "email-meta__text");
+  }
+  if (item.id) {
+    add(metaRow, "code", item.id, "guid");
+  }
+
+  renderAuthStrip(card, item);
+
+  if (Array.isArray(item.recipients_preview) && item.recipients_preview.length) {
+    const rec = add(card, "p", "", "email-recipients");
+    add(rec, "span", "RECIPIENTS ", "email-recipients__label");
+    add(rec, "span", item.recipients_preview.join(", "));
+  }
+
+  if (typeof item.linked_case_url === "string" && item.linked_case_url.startsWith("/?actor=")) {
+    const actionRow = add(card, "div", "", "email-detail__actions");
+    const link = add(actionRow, "a", "Open linked investigation →", "btn btn--outline btn--sm");
+    link.href = item.linked_case_url;
+  }
+
+  const reasonsSec = add(card, "div", "", "email-section");
+  add(reasonsSec, "h3", "Matched signals", "email-section-title");
+  if (Array.isArray(item.reasons) && item.reasons.length) {
+    const list = add(reasonsSec, "ul", "", "email-reasons");
+    for (const reason of plainReasons) {
+      const li = add(list, "li", "", "email-reason");
+      const text = add(li, "div", "", "email-reason__text");
+      add(text, "strong", reason.title);
+      add(text, "div", reason.detail, "email-muted");
+      add(li, "span", "(+" + (reason.points ?? 0) + ")", "email-reason__pts");
+    }
+  } else {
+    add(reasonsSec, "p", "No configured signals matched this message.", "email-muted");
+  }
+
+  if (item.body_preview) {
+    add(card, "h3", "Message body (read-only text)");
+    add(card, "pre", item.body_preview, "email-body-box");
+  } else if (item.source === "cert") {
+    add(
+      card,
+      "p",
+      "Message body not stored — CERT r4.2 contains only keyword tokens, and ThreatSeal retains metadata only for privacy.",
+      "email-body-note",
+    );
+  }
+
+  if (Array.isArray(item.urls) && item.urls.length) {
+    const urlSec = add(card, "div", "", "email-section");
+    add(urlSec, "h3", "Extracted URLs (inert)", "email-section-title");
+    const list = add(urlSec, "ul", "", "email-artifacts");
+    for (const entry of item.urls) {
+      const li = add(list, "li", "", "email-artifact");
+      const rawUrl = typeof entry === "string" ? entry : entry.url || entry.raw || "";
+      add(li, "code", rawUrl, "email-artifact__code");
+      if (entry && typeof entry === "object") {
+        const notes = [];
+        if (entry.visible_domain) notes.push("visible: " + entry.visible_domain);
+        if (entry.scheme) notes.push("scheme: " + entry.scheme);
+        if (notes.length) {
+          add(li, "span", notes.join(" · "), "email-artifact__note");
+        }
+      }
+    }
+  }
+
+  if (Array.isArray(item.attachments) && item.attachments.length) {
+    const attSec = add(card, "div", "", "email-section");
+    add(attSec, "h3", "Attachments", "email-section-title");
+    const list = add(attSec, "ul", "", "email-artifacts");
+    for (const name of item.attachments) {
+      const li = add(list, "li", "", "email-artifact");
+      add(li, "code", String(name), "email-artifact__code");
+    }
+  }
+}
+
+async function openFlag(item) {
+  const request = ++detailRequest;
+  selectedId = item.id;
+  setLiveMode(false);
+  inspection.replaceChildren();
+  add(inspection, "p", "Loading email details…", "empty-note");
+  try {
+    const result = await get("email/" + encodeURIComponent(item.id));
+    if (request !== detailRequest || liveMode) return;
+    renderInspection(inspection, {
+      ...result,
+      duplicate_count: result.duplicate_count ?? item.duplicate_count,
+    });
+  } catch (error) {
+    if (request === detailRequest && !liveMode) {
+      inspection.replaceChildren();
+      add(inspection, "p", error.detail || error.message, "empty-note");
+      if (status) status.textContent = error.detail || error.message;
+    }
+  }
+}
+
+async function refresh() {
+  const request = ++listRequest;
+  queue.replaceChildren();
+  if (status) status.textContent = "Loading email alerts…";
+  try {
+    const rawItems = await get("email/flags?limit=200&source=" + encodeURIComponent(activeSource));
+    if (request !== listRequest) return;
+    renderOverview(rawItems);
+    const items = rawItems
+      .filter((item) => {
+        if (activeKind === "impersonation") return (item.score || 0) > 0 && hasImp(item);
+        if (activeKind === "suspicious") return (item.score || 0) > 0 && hasSus(item);
+        return true;
+      })
+      .slice(0, 50);
+    if (status) {
+      status.textContent = items.length
+        ? items.length + " message" + (items.length === 1 ? "" : "s") + " in this view"
+        : "No messages in this view.";
+    }
+    for (const item of items) {
+      const row = add(queue, "button", "", "email-row");
+      row.type = "button";
+      row.dataset.id = item.id;
+      row.setAttribute("aria-pressed", String(!liveMode && item.id === selectedId));
+
+      add(row, "strong", item.subject || item.display_name || item.sender || item.id, "email-row__title");
+      const badges = add(row, "div", "", "email-badges");
+      appendBadges(badges, item);
+      add(row, "small", item.top_reason || "No configured signals", "email-row__reason");
+      row.addEventListener("click", () => openFlag(item));
+    }
+  } catch (error) {
+    if (request === listRequest && status) {
+      status.textContent = error.detail || error.message;
+    }
+  }
+}
+
+function switchView(email) {
+  if (caseView) caseView.hidden = email;
+  if (emailView) emailView.hidden = !email;
+  if (casesTab) casesTab.setAttribute("aria-pressed", String(!email));
+  if (emailTab) emailTab.setAttribute("aria-pressed", String(email));
+  const url = new URL(location.href);
+  if (email) url.searchParams.set("view", "email");
+  else url.searchParams.delete("view");
+  history.replaceState(null, "", url);
+  if (email) refresh();
+}
+
+if (form) {
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const request = ++detailRequest;
+    const submitBtn = form.querySelector('[type="submit"]');
+    const raw = input?.value || "";
+    if (!raw.trim()) {
+      if (liveStatus) liveStatus.textContent = "Paste a raw email or load a fixture first.";
+      return;
+    }
+    const isFixture = loadedSample === raw;
+    if (liveStatus) liveStatus.textContent = "Analyzing email…";
+    if (submitBtn) submitBtn.disabled = true;
+    try {
+      const item = await postJson("email/analyze", { raw_eml: raw });
+      if (request === detailRequest && liveResult) {
+        renderInspection(liveResult, { ...item, synthetic: isFixture });
+      }
+      if (liveStatus) liveStatus.textContent = "Analysis complete.";
+    } catch (error) {
+      if (liveStatus) liveStatus.textContent = error.detail || error.message;
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
+    }
+  });
+}
+
+casesTab.addEventListener("click", () => switchView(false));
+
+try {
+  const fixtures = await get("email/samples");
+  if (loaders) {
+    loaders.replaceChildren();
+    for (const [id, title] of [
+      ["combined", "IT Support spoof"],
+      ["credential", "Credential reset"],
+      ["ceo", "CEO fraud"],
+      ["lookalike", "Lookalike + SPF fail"],
+      ["newsletter", "Benign newsletter"],
+    ]) {
+      const sample = Array.isArray(fixtures) ? fixtures.find((item) => item.id === id) : null;
+      if (!sample) continue;
+      const button = add(loaders, "button", title, "btn btn--ghost btn--sm");
+      button.type = "button";
+      button.addEventListener("click", () => {
+        if (input) {
+          input.value = loadedSample = sampleToEml(sample);
+          input.focus();
+        }
+      });
+    }
+  }
+
+  if (views) views.hidden = false;
+  emailTab.hidden = false;
+  for (const link of document.querySelectorAll('[data-enter="email"]')) link.hidden = false;
+  if (emailTab) emailTab.addEventListener("click", () => switchView(true));
+  if (liveBtn) liveBtn.addEventListener("click", () => setLiveMode(!liveMode));
+  if (liveClose) liveClose.addEventListener("click", () => setLiveMode(false));
+
+  if (sourceFilters) {
+    for (const pill of sourceFilters.querySelectorAll("button[data-source]")) {
+      pill.addEventListener("click", () => {
+        const next = pill.dataset.source || "all";
+        if (next === activeSource) return;
+        activeSource = next;
+        for (const other of sourceFilters.querySelectorAll("button[data-source]")) {
+          other.setAttribute("aria-pressed", String(other.dataset.source === activeSource));
+        }
+        refresh();
+      });
+    }
+  }
+
+  if (new URL(location.href).searchParams.get("view") === "email") {
+    switchView(true);
+  }
 } catch {
-  // A checkpoint 1 or policy-disabled server has no email routes.
+  // Policy-disabled or checkpoint 1 server exposes no email routes; keep #views hidden.
 }

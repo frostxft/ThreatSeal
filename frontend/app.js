@@ -1,236 +1,877 @@
 import { get } from "./api.js";
 import { eventRange } from "./date-controls.js";
-const el = (tag, text, cls) => {
+import {
+  renderBaselineChart,
+  renderCampaignTimeline,
+  renderEvidenceGraph,
+  renderStageStrip,
+} from "./visuals.js";
+
+const STAGES = ["S0", "S1", "S2", "S3", "S4"];
+const ACTOR_RE = /\b[A-Z]{3}\d{4}\b/g;
+const MS_PER_DAY = 86400000;
+
+const EVIDENCE_TABS = [
+  { id: "destinations", label: "Destinations", sources: new Set(["http", "email"]) },
+  { id: "usb_files", label: "USB & Files", sources: new Set(["device", "file"]) },
+  { id: "logons", label: "Logons", sources: new Set(["logon"]) },
+  { id: "all", label: "All", sources: null },
+];
+
+const byId = (id) => document.getElementById(id);
+
+function el(tag, text, cls) {
   const node = document.createElement(tag);
-  if (text != null) node.textContent = text;
+  if (text != null) node.textContent = String(text);
   if (cls) node.className = cls;
   return node;
-};
-const byId = (id) => document.getElementById(id);
-const queue = byId("queue"),
-  detail = byId("detail"),
-  search = byId("search");
-let leads = [],
-  selected = "",
-  request = 0;
-function list() {
-  const matches = leads.filter((l) =>
-    [l.actor, l.display_name ?? ""].some((text) => text.toLowerCase().includes(search.value.trim().toLowerCase())),
-  );
-  byId("count").textContent = matches.length;
+}
+
+const queue = byId("queue");
+const detail = byId("detail");
+const search = byId("search");
+const countEl = byId("count");
+const stageFiltersEl = byId("stage-filters");
+const summaryEl = byId("summary");
+
+let leads = [];
+let leadMap = new Map();
+let activeStage = null;
+let selected = "";
+let request = 0;
+let lastQueueKey = "";
+const caseCache = new Map();
+
+function normalizeLead(item) {
+  const actor = String(item.actor || "").toUpperCase();
+  const stages = Array.isArray(item.stages)
+    ? item.stages.map((s) => String(s).toUpperCase()).filter((s) => STAGES.includes(s))
+    : [];
+  const stageCount = Array.isArray(item.stages)
+    ? stages.length
+    : Number(item.signals ?? 0);
+  return {
+    actor,
+    display_name: item.display_name || null,
+    role: item.role || null,
+    department: item.department || item.dept || null,
+    score: Number(item.score ?? 0),
+    day: item.peak_day || item.day,
+    stages,
+    stageCount,
+    reason: item.top_reason || item.reason || "Unusual activity",
+    departing: Boolean(item.departure || item.departure_window),
+    window: item.window || null,
+    model_agreement: item.model_agreement ?? null,
+    findingDays: null,
+  };
+}
+
+function makeStageBadge(stage) {
+  const code = String(stage || "").toUpperCase();
+  const mod = STAGES.includes(code) ? "badge--" + code.toLowerCase() : "";
+  return el("span", code, ("badge " + mod).trim());
+}
+
+function isWatchlisted(event) {
+  if (!event) return false;
+  if (event.tags != null) {
+    if (Array.isArray(event.tags) && event.tags.length > 0) return true;
+    if (typeof event.tags === "string" && event.tags.trim().length > 0) return true;
+  }
+  if (event.competitor_flag) return true;
+
+  return false;
+}
+
+function formatScore(value) {
+  const num = Number(value);
+  return Number.isFinite(num) ? num.toFixed(1) : "0.0";
+}
+
+function clampWindow(win, fallbackDay) {
+  const startStr = win?.from || fallbackDay;
+  const endStr = win?.to || fallbackDay;
+  const startMs = Date.parse(startStr);
+  const endMs = Date.parse(endStr);
+  if (Number.isNaN(startMs) || Number.isNaN(endMs) || endMs < startMs) {
+    return { from: fallbackDay, to: fallbackDay };
+  }
+  const diffDays = Math.round((endMs - startMs) / MS_PER_DAY);
+  if (diffDays <= 59) {
+    return { from: startStr, to: endStr };
+  }
+  const clampedStart = new Date(endMs - 59 * MS_PER_DAY).toISOString().slice(0, 10);
+  return { from: clampedStart, to: endStr };
+}
+
+function extractRelatedActors(reason, currentActor) {
+  const found = new Set();
+  const sources = [
+    reason.plain_summary,
+    reason.explanation,
+    typeof reason.evidence === "string" ? reason.evidence : "",
+  ];
+  for (const text of sources) {
+    if (!text) continue;
+    const matches = String(text).match(ACTOR_RE);
+    if (!matches) continue;
+    for (const id of matches) {
+      if (id !== currentActor && leadMap.has(id)) {
+        found.add(id);
+      }
+    }
+  }
+  return Array.from(found);
+}
+
+function makeActorLink(actorId, day, labelOverride) {
+  const target = leadMap.get(actorId.toUpperCase());
+  const text =
+    labelOverride ||
+    (target?.display_name ? actorId + " (" + target.display_name + ")" : actorId);
+  const btn = el("button", text, "actor-link");
+  btn.type = "button";
+  btn.addEventListener("click", (event) => {
+    event.stopPropagation();
+    openCase(actorId, day || target?.day);
+  });
+  return btn;
+}
+
+function renderStageFilters() {
+  stageFiltersEl.replaceChildren();
+  const items = [
+    { value: null, label: "All" },
+    ...STAGES.map((s) => ({ value: s, label: s })),
+  ];
+  for (const item of items) {
+    const btn = el("button", item.label, "pill");
+    btn.type = "button";
+    btn.dataset.stage = item.value ?? "";
+    btn.setAttribute("aria-pressed", String(activeStage === item.value));
+    btn.addEventListener("click", () => {
+      activeStage = item.value;
+      for (const pill of stageFiltersEl.querySelectorAll(".pill")) {
+        pill.setAttribute("aria-pressed", String(pill === btn));
+      }
+      renderQueue();
+    });
+    stageFiltersEl.append(btn);
+  }
+}
+
+function renderQueue() {
+  const term = search.value.trim().toLowerCase();
+  const matches = leads.filter((item) => {
+    if (activeStage && !item.stages.includes(activeStage)) return false;
+    if (!term) return true;
+    return (
+      item.actor.toLowerCase().includes(term) ||
+      (item.display_name || "").toLowerCase().includes(term)
+    );
+  });
+
+  countEl.textContent = String(matches.length);
+
+  const key = matches.map((m) => m.actor).join("\0");
+  if (key === lastQueueKey && queue.children.length > 0 && matches.length > 0) {
+    for (const btn of queue.querySelectorAll(".queue-item")) {
+      btn.setAttribute("aria-pressed", String(btn.dataset.actor === selected));
+    }
+    return;
+  }
+
+  const activeEl = document.activeElement;
+  const hadFocusInQueue = Boolean(activeEl && queue.contains(activeEl));
+  const focusedActor = hadFocusInQueue ? activeEl.dataset?.actor || selected : null;
+  const scrollTop = queue.scrollTop;
+
+  lastQueueKey = key;
   queue.replaceChildren();
-  if (!matches.length)
+
+  if (!matches.length) {
     queue.append(
       el(
         "p",
         leads.length
-          ? "No matches. Try another account ID."
+          ? "No matches. Try another name or account ID."
           : "No findings in this snapshot.",
+        "empty-note queue-empty",
       ),
     );
+    return;
+  }
+
+  let focusTarget = null;
+  const frag = document.createDocumentFragment();
+
   for (const item of matches) {
-    const button = el("button");
-    button.append(
-      el("strong", Number(item.score).toFixed(1) + " pts"),
-      el("b", item.display_name ?? item.actor),
-      item.display_name ? el("small", item.actor) : document.createTextNode(""),
-      el("small", item.reason),
-      el("small", item.day + " · " + item.signals + (item.signals === 1 ? " signal" : " signals")),
+    const button = el("button", null, "queue-item");
+    button.type = "button";
+    button.dataset.actor = item.actor;
+    button.setAttribute("aria-pressed", String(selected === item.actor));
+
+    const topRow = el("span", null, "queue-item__top");
+    topRow.append(
+      el("span", item.display_name || item.actor, "queue-item__name"),
+      el("span", formatScore(item.score) + " pts", "queue-item__score mono"),
     );
-    button.setAttribute("aria-pressed", selected === item.actor);
-    button.onclick = () => openCase(item.actor, item.day);
-    queue.append(button);
+
+    const subParts = [
+      item.display_name ? item.actor : null,
+      item.role,
+      item.department,
+    ].filter(Boolean);
+    const subRow = subParts.length
+      ? el("span", subParts.join(" · "), "queue-item__sub mono-dim")
+      : null;
+
+    const badgesRow =
+      item.departing || item.stages.length
+        ? el("span", null, "queue-item__badges")
+        : null;
+    if (badgesRow) {
+      if (item.departing) {
+        badgesRow.append(el("span", "DEPARTING", "badge badge--departing"));
+      }
+      for (const stage of item.stages) {
+        badgesRow.append(makeStageBadge(stage));
+      }
+    }
+
+    const reasonRow = el("span", item.reason, "queue-item__reason");
+    const stageLabel =
+      item.stageCount + (item.stageCount === 1 ? " stage" : " stages");
+    const metaRow = el(
+      "span",
+      [item.day, stageLabel].filter(Boolean).join(" · "),
+      "queue-item__meta mono-dim",
+    );
+
+    button.append(topRow);
+    if (subRow) button.append(subRow);
+    if (badgesRow) button.append(badgesRow);
+    button.append(reasonRow, metaRow);
+
+    button.addEventListener("click", () => openCase(item.actor, item.day));
+    frag.append(button);
+
+    if (focusedActor && item.actor === focusedActor) {
+      focusTarget = button;
+    }
+  }
+
+  queue.append(frag);
+  queue.scrollTop = scrollTop;
+
+  if (hadFocusInQueue && focusTarget) {
+    focusTarget.focus({ preventScroll: true });
   }
 }
-function eventRow(e, hit) {
-  const row = el("article", null, hit ? "hit" : "");
-  row.append(
-    el(hit ? "mark" : "b", e.summary ?? e.detail),
-    el("small", e.ts.replace("T", " ") + " · " + e.pc),
-    el("small", [e.display_name, e.actor, e.source].filter(Boolean).join(" · ")),
-    el("code", "Ref: " + e.id),
+
+function eventRow(event, hit, currentActor, currentDay) {
+  const row = el("article", null, hit ? "event-row event-row--hit" : "event-row");
+
+  const summaryLine = el("div", null, "event-row__summary");
+  const isDest = event.source === "http" || event.source === "email";
+  if (isDest && isWatchlisted(event)) {
+    summaryLine.append(el("span", "WATCHLIST", "badge badge--watchlist"));
+  }
+  if (event.source) {
+    summaryLine.append(
+      el("span", String(event.source).toUpperCase(), "badge badge--source"),
+    );
+  }
+  summaryLine.append(
+    el("span", event.summary ?? event.detail ?? "", "event-row__text"),
   );
+
+  const metaLine = el("div", null, "event-row__meta mono-dim");
+  const ts = event.ts ? String(event.ts).replace("T", " ") : "";
+  const pc = event.pc || "";
+  const prefix = [ts, pc].filter(Boolean).join(" · ");
+  if (prefix) metaLine.append(document.createTextNode(prefix));
+
+  const evActor = event.actor ? String(event.actor).toUpperCase() : "";
+  const actorLabel = [event.display_name, evActor].filter(Boolean).join(" · ");
+  if (actorLabel) {
+    if (prefix) metaLine.append(document.createTextNode(" · "));
+    if (evActor && evActor !== currentActor && leadMap.has(evActor)) {
+      metaLine.append(makeActorLink(evActor, currentDay, actorLabel));
+    } else {
+      metaLine.append(document.createTextNode(actorLabel));
+    }
+  }
+
+  row.append(summaryLine, metaLine);
+
+  if (event.detail && event.summary && event.detail !== event.summary) {
+    const raw = el("details", null, "mono-dim");
+    raw.append(el("summary", "Source detail"), el("code", event.detail, "guid"));
+    row.append(raw);
+  }
+  if (event.id) {
+    row.append(el("code", String(event.id), "guid"));
+  }
+
   return row;
 }
 
-async function openCase(actor, day) {
-  const seq = ++request;
-  selected = actor;
-  const scroll = queue.scrollTop;
-  list();
-  queue.scrollTop = scroll;
-  detail.textContent = "Loading records…";
-  const query = new URLSearchParams(location.search);
-  query.set("actor", actor);
-  query.set("day", day);
-  history.replaceState(null, "", "?" + query);
-  const path = "investigate/" + encodeURIComponent(actor);
+async function fetchCaseDetail(actor) {
+  if (caseCache.has(actor)) return caseCache.get(actor);
   try {
-    let data;
-    try {
-      data = await get(path + "?day=" + encodeURIComponent(day));
-    } catch (error) {
-      if (error.status !== 404) throw error;
+    const result = await get("cases/" + encodeURIComponent(actor));
+    caseCache.set(actor, result);
+    return result;
+  } catch (error) {
+    if (error.status === 404 || error.status === 503) {
+      caseCache.set(actor, null);
+      return null;
     }
+    throw error;
+  }
+}
+
+async function openCase(rawActor, day) {
+  const actor = String(rawActor || "").toUpperCase();
+  if (!actor) return;
+
+  const lead = leadMap.get(actor) || null;
+  const targetDay = day || lead?.day || "";
+  const seq = ++request;
+
+  selected = actor;
+  const prevScroll = queue.scrollTop;
+  renderQueue();
+  queue.scrollTop = prevScroll;
+
+  const url = new URL(location.href);
+  url.searchParams.set("actor", actor);
+  if (targetDay) url.searchParams.set("day", targetDay);
+  history.replaceState(null, "", url);
+
+  detail.replaceChildren(el("p", "Loading records…", "empty-note"));
+
+  const path = "investigate/" + encodeURIComponent(actor);
+
+  try {
+    const [caseDetail, data] = await Promise.all([
+      fetchCaseDetail(actor).catch((err) => {
+        if (err.status === 404 || err.status === 503) return null;
+        return null;
+      }),
+      get(path + "?day=" + encodeURIComponent(targetDay)).catch((err) => {
+        if (err.status === 404) return null;
+        throw err;
+      }),
+    ]);
+
     if (seq !== request) return;
-    const head = el("div", null, "row"),
-      selector = el("select");
-    selector.setAttribute("aria-label", "Finding date");
-    const lead = leads.find((item) => item.actor === actor);
-    const days = data?.days ?? lead?.findingDays ?? (lead ? [lead.day] : []);
-    if (data && lead) lead.findingDays = days;
-    if (!days.includes(day)) {
-      selector.append(new Option("Flagged dates", "", true, true));
-      selector.firstChild.disabled = true;
+
+    const displayName =
+      data?.display_name ?? caseDetail?.display_name ?? lead?.display_name ?? actor;
+    const role = data?.role ?? caseDetail?.role ?? lead?.role ?? null;
+    const department =
+      data?.department ?? caseDetail?.department ?? caseDetail?.dept ?? lead?.department ?? null;
+    const departing = Boolean(
+      caseDetail?.departure || caseDetail?.departure_window || lead?.departing,
+    );
+    const agreement = caseDetail?.model_agreement ?? lead?.model_agreement ?? null;
+
+    // Header
+    const header = el("div", null, "case-head");
+    const titleBlock = el("div", null, "case-head__info");
+    const titleRow = el("div", null, "case-head__title-row");
+    titleRow.append(el("h1", displayName, "detail-h1"));
+
+    if (departing) {
+      titleRow.append(el("span", "DEPARTING", "badge badge--departing"));
     }
-    for (const d of days)
-      selector.append(new Option(d, d, false, d === day));
-    selector.onchange = () => openCase(actor, selector.value);
-    const custom = el("input");
-    custom.type = "date";
-    custom.value = day;
-    custom.setAttribute("aria-label", "Custom activity date");
-    custom.onchange = () => { if (custom.value) openCase(actor, custom.value); };
-    head.append(el("h1", data?.display_name ?? lead?.display_name ?? actor), selector, custom);
+    if (agreement != null && Number.isFinite(Number(agreement))) {
+      const percentile = (Number(agreement) * 100).toFixed(2);
+      const badge = el("span", "Anomaly percentile: " + percentile, "badge badge--ai");
+      badge.title = "Peak day compared with Isolation Forest scores in the training period.";
+      titleRow.append(badge);
+    }
+
+    titleBlock.append(titleRow);
+    const subParts = [actor, role, department].filter(Boolean);
+    if (subParts.length) {
+      titleBlock.append(el("p", subParts.join(" · "), "case-subtitle mono-dim"));
+    }
+    header.append(titleBlock);
+
+    // Date bar & export controls
+    const dateBar = el("div", null, "date-bar");
+
+    const selector = el("select", null, "select-line");
+    selector.setAttribute("aria-label", "Finding date");
+    const days = data?.days ?? lead?.findingDays ?? (lead?.day ? [lead.day] : []);
+    if (data && lead) lead.findingDays = days;
+    if (!days.includes(targetDay)) {
+      const placeholder = new Option("Flagged dates", "", true, true);
+      placeholder.disabled = true;
+      selector.append(placeholder);
+    }
+    for (const d of days) {
+      selector.append(new Option(d, d, false, d === targetDay));
+    }
+    selector.addEventListener("change", () => {
+      if (selector.value) openCase(actor, selector.value);
+    });
+
+    const customDate = el("input", null, "input-line input-line--date");
+    customDate.type = "date";
+    customDate.value = targetDay;
+    customDate.setAttribute("aria-label", "Custom activity date");
+    customDate.addEventListener("change", () => {
+      if (customDate.value) openCase(actor, customDate.value);
+    });
+
+    const dateControls = el("div", null, "date-bar__dates");
+    dateControls.append(selector, customDate);
+    dateBar.append(dateControls);
+
+    const receipt = el("p", "", "receipt mono");
+    receipt.setAttribute("role", "status");
+
+    if (data) {
+      let lastChecksum = "";
+      let copyTimer = null;
+
+      const exportBtn = el("button", "Export case", "btn btn--solid btn--sm");
+      exportBtn.type = "button";
+
+      const copyBtn = el("button", "Copy SHA-256", "btn btn--outline btn--sm");
+      copyBtn.type = "button";
+      copyBtn.disabled = true;
+
+      exportBtn.addEventListener("click", async () => {
+        exportBtn.disabled = true;
+        try {
+          const response = await fetch(
+            "/v1/" + path + "/export?day=" + encodeURIComponent(targetDay),
+          );
+          if (!response.ok) throw new Error("Export failed");
+          const blob = await response.blob();
+          const objectUrl = URL.createObjectURL(blob);
+          const link = el("a");
+          link.href = objectUrl;
+          link.download = actor + "-" + targetDay + ".json";
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(objectUrl), 30000);
+
+          const checksum = response.headers.get("X-Checksum-SHA256") || "";
+          const prev = response.headers.get("X-Prev-Checksum-SHA256");
+          const chain = !prev ? "" : prev === "genesis" ? " Chain genesis." : " Chained from " + prev + ".";
+          lastChecksum = checksum;
+          copyBtn.disabled = !checksum;
+          receipt.textContent = checksum
+            ? "SHA-256: " + checksum + " — Save separately to verify this file later." + chain
+            : "Export downloaded.";
+        } catch {
+          receipt.textContent = "Export failed. Please try again.";
+        } finally {
+          exportBtn.disabled = false;
+        }
+      });
+
+      copyBtn.addEventListener("click", async () => {
+        if (!lastChecksum) return;
+        try {
+          await navigator.clipboard.writeText(lastChecksum);
+          copyBtn.textContent = "Copied";
+          clearTimeout(copyTimer);
+          copyTimer = setTimeout(() => {
+            copyBtn.textContent = "Copy SHA-256";
+          }, 2000);
+        } catch {
+          copyBtn.textContent = "Copy failed";
+          clearTimeout(copyTimer);
+          copyTimer = setTimeout(() => {
+            copyBtn.textContent = "Copy SHA-256";
+          }, 2000);
+        }
+      });
+
+      const actions = el("div", null, "date-bar__actions");
+      const simulate = el("a", "Simulate API", "btn btn--outline btn--sm simulate-case");
+      simulate.href = "/?view=api&sim_actor=" + encodeURIComponent(actor);
+      simulate.hidden = byId("api-tab").hidden;
+      actions.append(simulate, exportBtn, copyBtn);
+      dateBar.append(actions);
+    }
+
+    const bodyNodes = [header, dateBar, receipt];
+
+    // Narrative above the fold
+    if (caseDetail?.narrative) {
+      const box = el("div", null, "narrative-box");
+      box.append(
+        el("span", "[ CASE SUMMARY ]", "chip"),
+        el("p", caseDetail.narrative, "narrative-box__text"),
+      );
+      bodyNodes.push(box);
+    }
+
+    // Score clarity chips
+    const peakBaseline = caseDetail?.score ?? data?.peak_score ?? lead?.score ?? null;
+    const dayStage = data?.stage_score ?? null;
+    const dayBaseline = data?.score ?? null;
+
+    const scoreEntries = [
+      { label: "Peak baseline", value: peakBaseline },
+      { label: "Day stage score", value: dayStage },
+      { label: "Day baseline", value: dayBaseline },
+    ].filter((entry) => entry.value != null && Number.isFinite(Number(entry.value)));
+
+    if (scoreEntries.length) {
+      const scoreGrid = el("div", null, "score-grid");
+      for (const entry of scoreEntries) {
+        const chip = el("div", null, "score-chip");
+        chip.append(
+          el("span", entry.label, "score-chip__label mono-dim"),
+          el("span", formatScore(entry.value), "score-chip__value mono"),
+        );
+        scoreGrid.append(chip);
+      }
+      bodyNodes.push(scoreGrid);
+    }
+
+    // Top visuals: stage strip & campaign timeline (when scored case detail exists)
+    if (caseDetail) {
+      const topViz = el("div", null, "viz-stack");
+      const stageStripEl = el("div", null, "viz-panel");
+      const timelineEl = el("div", null, "viz-panel");
+      topViz.append(stageStripEl, timelineEl);
+      bodyNodes.push(topViz);
+
+      try {
+        renderStageStrip(stageStripEl, caseDetail.stages || []);
+      } catch {
+        stageStripEl.hidden = true;
+      }
+      try {
+        renderCampaignTimeline(timelineEl, caseDetail.timeline || [], targetDay, (d) =>
+          openCase(actor, d),
+        );
+      } catch {
+        timelineEl.hidden = true;
+      }
+    }
+
+    // Empty day branch
     if (!data) {
-      detail.replaceChildren(head, el("p", "No recorded activity on " + day),
-        ...eventRange(path, day, eventRow));
+      const emptyBanner = el(
+        "p",
+        "No recorded activity on " + targetDay + ".",
+        "empty-note empty-banner",
+      );
+      bodyNodes.push(
+        emptyBanner,
+        ...eventRange(path, targetDay, (e, hit) => eventRow(e, hit, actor, targetDay), {
+          onRangeLoaded: () => {
+            emptyBanner.hidden = true;
+          },
+        }),
+      );
+      detail.replaceChildren(...bodyNodes);
       return;
     }
-    const save = el("button", "Export case");
-    const receipt = el("p", null, "receipt");
-    save.onclick = async () => {
-      try {
-        const response = await fetch("/v1/" + path + "/export?day=" + day);
-        if (!response.ok) throw Error();
-        const url = URL.createObjectURL(await response.blob());
-        const link = el("a");
-        link.href = url;
-        link.download = actor + "-" + day + ".json";
-        link.click();
-        setTimeout(() => URL.revokeObjectURL(url), 30000);
-        const prev = response.headers.get("X-Prev-Checksum-SHA256");
-        const chainNote =
-          prev && prev !== "genesis"
-            ? " (chained from " + prev.slice(0, 12) + "…)"
-            : " (chain genesis)";
-        receipt.textContent =
-          "Save this SHA-256 separately to check the file later: " +
-          response.headers.get("X-Checksum-SHA256") +
-          chainNote;
-      } catch {
-        receipt.textContent = "Export failed. Please try again.";
-      }
-    };
-    const simBtn = el("button", "Simulate API");
-    simBtn.type = "button";
-    simBtn.onclick = () => {
-      location.href = "/?view=api&sim_actor=" + encodeURIComponent(actor);
-    };
-    head.append(simBtn, save);
-    detail.replaceChildren(
-      head,
-      el("small", data.display_name ? [actor, data.role, data.department].filter(Boolean).join(" · ") : ""),
-      receipt,
-      el(
-        "p",
-        data.score === 0 && data.stage_score > 0
-          ? "Today’s risk activity: " + Number(data.stage_score).toFixed(1) +
-            (data.peak_score == null ? "" : " · Highest day on record: " + Number(data.peak_score).toFixed(1)) +
-            " · Needs human review."
-          : "Activity score: " + Number(data.score).toFixed(1) +
-            (data.ranking_method ? "" : " / 100") +
-            " · Unusual compared to this person’s normal routine — needs human review.",
-      ),
+
+    // Signal cards
+    const reasons = Array.isArray(data.reasons) ? data.reasons : [];
+    const signalButtons = [];
+
+    if (reasons.length) {
+      const sigSection = el("section", null, "signal-section");
+      sigSection.append(el("h2", "Flagged signals", "section-label"));
+      const sigGrid = el("div", null, "signal-grid");
+
+      reasons.forEach((reason, index) => {
+        const wrap = el("div", null, "signal-card-wrap");
+        const btn = el("button", null, "signal-card");
+        btn.type = "button";
+        btn.setAttribute("aria-pressed", "false");
+
+        const cardTop = el("span", null, "signal-card__top");
+        if (reason.stage) {
+          cardTop.append(makeStageBadge(reason.stage));
+        }
+        const pts = Number(reason.points ?? reason.contribution ?? 0);
+        cardTop.append(
+          el("span", "impact +" + formatScore(pts), "badge badge--impact"),
+        );
+
+        const titleText = reason.plain_title ?? reason.title ?? "Signal";
+        const summaryText =
+          reason.plain_summary ??
+          reason.explanation ??
+          (reason.points === 40
+            ? "Same workstation within 10 minutes of connection."
+            : reason.points === 45
+              ? "At least one attachment addressed outside dtaa.com."
+              : "Timing alone cannot confirm a shared file.");
+
+        btn.append(
+          cardTop,
+          el("span", titleText, "signal-card__title"),
+          el("span", summaryText, "signal-card__summary muted"),
+        );
+
+        btn.addEventListener("click", () => {
+          const isPressed = btn.getAttribute("aria-pressed") === "true";
+          activeFilter = isPressed ? -1 : index;
+          renderEvidence();
+        });
+
+        signalButtons.push(btn);
+        wrap.append(btn);
+
+        const related = extractRelatedActors(reason, actor);
+        if (related.length) {
+          const relRow = el("div", null, "signal-actors mono-dim");
+          relRow.append(document.createTextNode("Related: "));
+          related.forEach((id, idx) => {
+            if (idx > 0) relRow.append(document.createTextNode(", "));
+            relRow.append(makeActorLink(id, targetDay));
+          });
+          wrap.append(relRow);
+        }
+
+        sigGrid.append(wrap);
+      });
+
+      sigSection.append(sigGrid);
+      bodyNodes.push(sigSection);
+    }
+
+    // Grouped evidence section
+    const evidenceSection = el("section", null, "evidence-section");
+    const evidenceHead = el("div", null, "evidence-head");
+    const evidenceTitle = el("h2", "Evidence", "section-label");
+    const toggleAllBtn = el("button", "Show all activity", "btn btn--outline btn--sm");
+    toggleAllBtn.type = "button";
+    evidenceHead.append(evidenceTitle, toggleAllBtn);
+
+    const tabsBar = el("div", null, "evidence-tabs");
+    tabsBar.setAttribute("role", "group");
+    tabsBar.setAttribute("aria-label", "Evidence categories");
+
+    const tabButtons = new Map();
+    for (const tab of EVIDENCE_TABS) {
+      const btn = el("button", tab.label + " (0)", "pill");
+      btn.type = "button";
+      btn.dataset.tab = tab.id;
+      btn.setAttribute("aria-pressed", "false");
+      btn.addEventListener("click", () => {
+        activeTab = tab.id;
+        renderEvidence();
+      });
+      tabButtons.set(tab.id, btn);
+      tabsBar.append(btn);
+    }
+
+    const eventsContainer = el("div", null, "event-list");
+    evidenceSection.append(evidenceHead, tabsBar, eventsContainer);
+    bodyNodes.push(evidenceSection);
+
+    const allEvents = Array.isArray(data.events) ? data.events : [];
+    let activeFilter = -1;
+    let showContext = reasons.length === 0;
+
+    // Pick initial tab: Destinations if it has matched rows, else All
+    const initialHitKeys = new Set(
+      reasons.flatMap((r) => r.refs || []).map((ref) => JSON.stringify(ref)),
     );
-    const reasons = el("div"),
-      tools = el("div", null, "row timeline"),
-      events = el("div"),
-      all = el("button", "Show all activity"),
-      title = el("h2");
-    tools.append(title, all);
-    detail.append(reasons, tools, events, ...eventRange(path, day, eventRow));
-    const buttons = [];
-    function render(filter = -1, context = false) {
+    const hasInitialDest = allEvents.some((e) => {
+      const hit = initialHitKeys.has(JSON.stringify([e.source, e.id]));
+      if (!hit && !showContext) return false;
+      return e.source === "http" || e.source === "email";
+    });
+    let activeTab = hasInitialDest ? "destinations" : "all";
+
+    function renderEvidence() {
       const keys = new Set(
-        data.reasons
-          .flatMap((r, i) => (filter < 0 || filter === i ? r.refs : []))
+        reasons
+          .flatMap((r, i) => (activeFilter < 0 || activeFilter === i ? r.refs || [] : []))
           .map((ref) => JSON.stringify(ref)),
       );
-      buttons.forEach((b, i) => b.setAttribute("aria-pressed", i === filter));
-      events.replaceChildren();
-      for (const e of data.events) {
+
+      signalButtons.forEach((btn, i) => {
+        btn.setAttribute("aria-pressed", String(i === activeFilter));
+      });
+
+      const pool = [];
+      for (const e of allEvents) {
         const hit = keys.has(JSON.stringify([e.source, e.id]));
-        if (!hit && !context) continue;
-        events.append(eventRow(e, hit));
+        if (!hit && !showContext) continue;
+        pool.push({ event: e, hit });
       }
-      title.textContent =
-        (context ? "Activity" : "Evidence") +
-        " (" +
-        events.childElementCount +
-        ")";
-      all.textContent =
-        context || filter >= 0 ? "Reset evidence" : "Show all activity";
-      all.onclick = () => render(-1, !context && filter < 0);
+
+      // Update tab counts & active states
+      for (const tab of EVIDENCE_TABS) {
+        const count = tab.sources
+          ? pool.filter((item) => tab.sources.has(item.event.source)).length
+          : pool.length;
+        const btn = tabButtons.get(tab.id);
+        btn.textContent = tab.label + " (" + count + ")";
+        btn.setAttribute("aria-pressed", String(activeTab === tab.id));
+      }
+
+      const currentTabDef = EVIDENCE_TABS.find((t) => t.id === activeTab) || EVIDENCE_TABS[3];
+      let visible = currentTabDef.sources
+        ? pool.filter((item) => currentTabDef.sources.has(item.event.source))
+        : pool.slice();
+
+      if (activeTab === "destinations" || activeTab === "all") {
+        visible.sort((a, b) => {
+          const wa = isWatchlisted(a.event) ? 0 : 1;
+          const wb = isWatchlisted(b.event) ? 0 : 1;
+          if (wa !== wb) return wa - wb;
+          return String(a.event.ts || "").localeCompare(String(b.event.ts || ""));
+        });
+      }
+
+      evidenceTitle.textContent =
+        (showContext ? "Activity" : "Evidence") + " (" + pool.length + ")";
+      toggleAllBtn.textContent =
+        showContext || activeFilter >= 0 ? "Reset evidence" : "Show all activity";
+
+      eventsContainer.replaceChildren();
+      if (!visible.length) {
+        eventsContainer.append(
+          el("p", "No records in this category.", "empty-note"),
+        );
+        return;
+      }
+
+      const frag = document.createDocumentFragment();
+      for (const item of visible) {
+        frag.append(eventRow(item.event, item.hit, actor, targetDay));
+      }
+      eventsContainer.append(frag);
     }
-    data.reasons.forEach((r, i) => {
-      const b = el("button", null, "reason");
-      b.append(
-        el("strong", "+" + Number(r.points).toFixed(1)),
-        el("b", r.plain_title ?? r.title),
-        el(
-          "small",
-          (r.plain_summary ?? r.explanation) ?? (r.points === 40
-            ? "Same workstation within 10 minutes of connection."
-            : r.points === 45
-              ? "At least one attachment addressed outside dtaa.com."
-              : "Timing alone cannot confirm a shared file."),
-        ),
-      );
-      b.onclick = () =>
-        render(b.getAttribute("aria-pressed") === "true" ? -1 : i);
-      buttons.push(b);
-      reasons.append(b);
+
+    toggleAllBtn.addEventListener("click", () => {
+      if (showContext || activeFilter >= 0) {
+        activeFilter = -1;
+        showContext = false;
+      } else {
+        showContext = true;
+      }
+      renderEvidence();
     });
-    render(-1, data.reasons.length === 0);
+
+    renderEvidence();
+
+    // Async visualizations (evidence flow graph + baseline chart)
+    let graphEl = null;
+    let seriesEl = null;
+    if (caseDetail) {
+      const bottomViz = el("div", null, "viz-stack");
+      graphEl = el("div", null, "viz-panel");
+      seriesEl = el("div", null, "viz-panel");
+      bottomViz.append(graphEl, seriesEl);
+      bodyNodes.push(bottomViz);
+    }
+
+    // Event range section
+    bodyNodes.push(
+      ...eventRange(path, targetDay, (e, hit) => eventRow(e, hit, actor, targetDay)),
+    );
+
+    detail.replaceChildren(...bodyNodes);
+
+    if (caseDetail && graphEl && seriesEl) {
+      const win = clampWindow(caseDetail.window, targetDay);
+      const qs = new URLSearchParams({ from: win.from, to: win.to }).toString();
+
+      get("graph/" + encodeURIComponent(actor) + "?" + qs)
+        .then((graphData) => {
+          if (seq !== request) return;
+          renderEvidenceGraph(graphEl, graphData, actor);
+        })
+        .catch(() => {
+          if (seq === request) graphEl.hidden = true;
+        });
+
+      get("actors/" + encodeURIComponent(actor) + "/series?" + qs)
+        .then((seriesData) => {
+          if (seq !== request) return;
+          renderBaselineChart(seriesEl, seriesData, targetDay);
+        })
+        .catch(() => {
+          if (seq === request) seriesEl.hidden = true;
+        });
+    }
   } catch (error) {
-    if (seq === request) detail.textContent = error.message;
+    if (seq === request) {
+      detail.replaceChildren(el("p", error.message, "empty-note"));
+    }
   }
+}
+
+// Wait for the landing search before choosing the first account.
+const desk = byId("desk-app");
+if (desk.hidden) {
+  await new Promise((resolve) => desk.addEventListener("desk-open", resolve, { once: true }));
 }
 try {
   const summary = await get("summary");
-  if (!summary.events)
-    byId("summary").textContent =
+  if (!summary?.events) {
+    summaryEl.textContent =
       "No snapshot loaded. Import CERT data and restart the server.";
-  else {
-    byId("summary").textContent = [
+  } else {
+    const rejectedCount = Object.values(summary.rejected || {}).reduce(
+      (sum, n) => sum + Number(n || 0),
+      0,
+    );
+    summaryEl.textContent = [
       summary.release,
       summary.start.slice(0, 10) + " to " + summary.end.slice(0, 10),
       summary.accounts + " accounts",
-      summary.events.toLocaleString() + " events",
-      Object.values(summary.rejected).reduce((a, b) => a + b, 0) + " rejected",
-      summary.missing.length ? "Missing " + summary.missing.join(", ") : "",
+      Number(summary.events).toLocaleString() + " events",
+      rejectedCount + " rejected",
+      summary.missing?.length ? "Missing " + summary.missing.join(", ") : "",
     ]
       .filter(Boolean)
       .join("  ·  ");
-    leads = await get("suspects");
-    search.oninput = list;
-    list();
+
+    let rawLeads = [];
+    try {
+      rawLeads = await get("cases?limit=300");
+    } catch {
+      rawLeads = [];
+    }
+    if (!Array.isArray(rawLeads) || !rawLeads.length) {
+      rawLeads = await get("suspects");
+    }
+
+    leads = (Array.isArray(rawLeads) ? rawLeads : []).map(normalizeLead);
+    leadMap = new Map(leads.map((l) => [l.actor, l]));
+
+    renderStageFilters();
+    search.addEventListener("input", renderQueue);
+    renderQueue();
+
     const params = new URLSearchParams(location.search);
-    const match = leads.find((l) => l.actor === params.get("actor"));
-    const requestedDay = params.get("day");
-    const minDay = summary.start.slice(0, 10);
-    const maxDay = summary.end.slice(0, 10);
-    const validDay =
-      requestedDay && requestedDay >= minDay && requestedDay <= maxDay
-        ? requestedDay
-        : null;
-    if (leads.length)
-      await openCase(
-        (match || leads[0]).actor,
-        (match && validDay) || (match || leads[0]).day,
-      );
+    const paramActor = params.get("actor")?.toUpperCase() || "";
+    const match = paramActor
+      ? leads.find((l) => l.actor === paramActor)
+      : null;
+
+    if (leads.length) {
+      const firstResult = queue.querySelector(".queue-item");
+      const initial = match || leadMap.get(firstResult?.dataset.actor);
+      const requested = params.get("day");
+      const initialDay = match && requested >= summary.start.slice(0, 10) &&
+        requested <= summary.end.slice(0, 10) ? requested : initial?.day;
+      if (initial) await openCase(initial.actor, initialDay);
+      else detail.replaceChildren(el("p", "No matching account. Adjust the queue search.", "empty-note"));
+    }
   }
 } catch (error) {
-  byId("summary").textContent = error.message;
+  summaryEl.textContent = error.message;
 }

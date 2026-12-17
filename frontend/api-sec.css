@@ -1,3 +1,14 @@
+#api-sec-view button, .apisec-toast button {
+  border: 1px solid var(--line-strong);
+  padding: 9px 13px;
+  font-size: 13px;
+}
+#api-sec-view button:hover { border-color: var(--line-focus); }
+#api-sec-view button small { display: block; color: var(--text-dim); }
+#api-sec-view h2 { font-weight: 400; }
+#api-sec-view select option { background: var(--bg); }
+#api-sec-view a { color: var(--s1); }
+#api-sec-view pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 #api-sec-view {
   padding-bottom: 2rem;
 }
@@ -10,6 +21,8 @@
 }
 .apisec-header h1 {
   margin: 0;
+  font-size: clamp(24px, 2.6vw, 34px);
+  font-weight: 200;
 }
 .apisec-actions {
   display: flex;
@@ -17,22 +30,19 @@
   gap: 0.45rem;
 }
 #apisec-sim-btn[aria-pressed="true"],
-#apisec-check-btn[aria-pressed="true"],
+#apisec-check-btn[aria-pressed="true"] {
+  background: var(--fill-solid);
+  color: #fff;
+  border-color: var(--line-focus);
+}
 #apisec-alerts button[aria-pressed="true"] {
-  background: #172d31;
-  color: #fff;
-  border-color: #172d31;
+  background: var(--fill-active);
+  color: var(--text-active);
 }
-#apisec-alerts button[aria-pressed="true"] strong,
-#apisec-alerts button[aria-pressed="true"] b {
-  color: #fff;
-}
-#apisec-alerts button[aria-pressed="true"] small {
-  color: #d6e2e4;
-}
+#apisec-alerts button[aria-pressed="true"] small { color: inherit; }
 #apisec-alerts button[aria-pressed="true"] .apisec-pill {
-  background: #2b4a50;
-  color: #fff;
+  background: var(--bg);
+  color: var(--text);
 }
 #apisec-alerts button[aria-pressed="true"] .apisec-pill.high {
   background: #8f2d22;
@@ -44,19 +54,18 @@
 }
 #apisec-summary {
   margin: 0.65rem 0 0;
-  color: #50617a;
+  color: var(--text-dim);
   font-size: 0.95rem;
 }
 .apisec-layout {
   display: grid;
-  grid-template-columns: minmax(220px, 0.78fr) minmax(0, 1.22fr);
+  grid-template-columns: minmax(290px, 340px) minmax(0, 1fr);
   gap: 1rem;
   margin-top: 1rem;
 }
 .apisec-panel {
-  border: 1px solid #a8b7b7;
-  border-radius: 8px;
-  background: #fff;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
   padding: 1rem;
   min-width: 0;
 }
@@ -75,22 +84,21 @@
   font-size: .75rem;
   font-weight: 700;
   padding: .15rem .5rem;
-  border-radius: 999px;
-  background: #e0edff;
-  color: #1e3a8a;
+  background: var(--fill-ghost);
+  color: var(--text);
   margin-left: .4rem;
 }
 .apisec-stream-row {
-  border-left: 4px solid #16a34a !important;
-  background: #f0fdf4 !important;
+  border-left: 4px solid var(--ok) !important;
+  background: var(--ok-bg) !important;
 }
 .apisec-stream-row.attack {
-  border-left-color: #dc2626 !important;
-  background: #fef2f2 !important;
+  border-left-color: var(--danger) !important;
+  background: var(--danger-bg) !important;
 }
 .apisec-stream-row.warn {
-  border-left-color: #d97706 !important;
-  background: #fffbeb !important;
+  border-left-color: var(--warn) !important;
+  background: var(--warn-bg) !important;
 }
 .apisec-toast {
   position: fixed;
@@ -98,10 +106,9 @@
   bottom: 1.25rem;
   z-index: 9999;
   width: min(390px, calc(100vw - 2rem));
-  background: #122338;
+  background: var(--bg);
   color: #fff;
-  border: 2px solid #dc2626;
-  border-radius: 10px;
+  border: 2px solid var(--danger);
   padding: .9rem 1rem;
   box-shadow: 0 12px 30px rgba(0, 0, 0, 0.28);
   display: flex;
@@ -111,12 +118,12 @@
 .apisec-toast-title {
   font-weight: 700;
   font-size: .98rem;
-  color: #fecaca;
+  color: var(--danger);
 }
 .apisec-toast-body {
   font-size: .88rem;
   line-height: 1.35;
-  color: #e2e8f0;
+  color: var(--text-dim);
   overflow-wrap: anywhere;
 }
 .apisec-toast-actions {
@@ -126,20 +133,19 @@
 }
 .apisec-toast-actions button {
   padding: .35rem .7rem;
-  border-radius: 6px;
   font-size: .84rem;
   cursor: pointer;
 }
 .apisec-toast-inspect {
-  background: #dc2626;
+  background: var(--danger);
   color: #fff;
-  border: 1px solid #dc2626;
+  border: 1px solid var(--danger);
   font-weight: 600;
 }
 .apisec-toast-dismiss {
   background: transparent;
-  color: #cbd5e1;
-  border: 1px solid #475569;
+  color: var(--text-dim);
+  border: 1px solid var(--line);
 }
 #api-sec-view section {
   padding: 0.25rem 0 1rem;
@@ -147,7 +153,7 @@
   overflow-wrap: anywhere;
 }
 .apisec-placeholder {
-  color: #526266;
+  color: var(--text-dim);
 }
 .apisec-filter {
   display: flex;
@@ -189,27 +195,26 @@
 }
 .apisec-pill {
   display: inline-block;
-  border-radius: 999px;
   padding: 0.1rem 0.55rem;
   font-size: 0.8rem;
   font-weight: 600;
-  background: #e5eeee;
-  color: #193239;
+  background: var(--fill-ghost);
+  color: var(--text);
 }
 .apisec-pill.high {
-  background: #f9d9d4;
-  color: #6d2118;
+  background: var(--danger-bg);
+  color: var(--danger);
 }
 .apisec-pill.medium {
-  background: #f8ebc5;
-  color: #503900;
+  background: var(--warn-bg);
+  color: var(--warn);
 }
 .apisec-pill.low {
-  background: #dceee2;
-  color: #1b4d2e;
+  background: var(--ok-bg);
+  color: var(--ok);
 }
 .apisec-meta {
-  color: #50617a;
+  color: var(--text-dim);
   font-size: 0.9rem;
   margin: 0.35rem 0 0.75rem;
   overflow-wrap: anywhere;
@@ -220,17 +225,16 @@
   margin: 0.75rem 0 1rem;
 }
 .apisec-reasons li {
-  border: 1px solid #dae1ec;
-  border-radius: 6px;
+  border: 1px solid var(--line);
   padding: 0.65rem 0.8rem;
   margin-bottom: 0.5rem;
-  background: #f8fafc;
+  background: var(--fill-ghost);
   min-width: 0;
   overflow-wrap: anywhere;
 }
 .apisec-reasons li strong {
   float: none;
-  color: #122338;
+  color: var(--text);
   margin-right: 0.4rem;
 }
 .apisec-reasons li p {
@@ -238,38 +242,36 @@
   font-size: 0.92rem;
 }
 .apisec-hash-card {
-  border: 1px solid #d98276;
+  border: 1px solid var(--danger);
   border-left: 4px solid #8f2d22;
-  border-radius: 6px;
-  background: #fdf3f1;
+  background: var(--danger-bg);
   padding: 0.75rem 0.9rem;
   margin: 0.75rem 0 1rem;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 .apisec-hash-card.clean {
-  border-color: #9ec5ab;
-  border-left-color: #1b4d2e;
-  background: #f2f9f4;
+  border-color: var(--ok);
+  border-left-color: var(--ok);
+  background: var(--ok-bg);
 }
 .apisec-hash-card h3 {
   margin: 0 0 0.3rem;
   font-size: 1rem;
-  color: #6d2118;
+  color: var(--danger);
 }
 .apisec-hash-card.clean h3 {
-  color: #1b4d2e;
+  color: var(--ok);
 }
 .apisec-hash-card p {
   margin: 0.2rem 0;
   font-size: 0.9rem;
-  color: #2b3a4a;
+  color: var(--text-dim);
 }
 .apisec-pre {
-  background: #172d31;
-  color: #e9f1f2;
+  background: var(--fill-solid);
+  color: var(--text);
   padding: 0.75rem 0.9rem;
-  border-radius: 6px;
   font: 0.82rem/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
   overflow-x: auto;
   white-space: pre-wrap;
@@ -281,13 +283,13 @@
   margin: 0.4rem 0 0.85rem;
   text-decoration: none;
   font-weight: 600;
-  color: #1446cb;
-  border-color: #1446cb;
+  color: var(--s1);
+  border-color: var(--s1);
 }
 .apisec-case-link:hover,
 .apisec-case-link:focus-visible {
   text-decoration: underline;
-  background: #edf3ff;
+  background: var(--fill-ghost);
 }
 .apisec-quarantine-btn {
   background: #991b1b;
@@ -314,9 +316,8 @@
   margin: 0.3rem 0 0.65rem;
   padding: 0.55rem 0.65rem;
   font: inherit;
-  border: 1px solid #bcc8d9;
-  border-radius: 6px;
-  background: #fff;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
   min-width: 0;
 }
 #apisec-verdict {
@@ -342,7 +343,7 @@
 }
 .apisec-divider {
   border: 0;
-  border-top: 1px solid #dae1ec;
+  border-top: 1px solid var(--line);
   margin: 1.25rem 0;
 }
 .apisec-table-wrap {
@@ -358,12 +359,12 @@
 .apisec-table td {
   text-align: left;
   padding: 0.45rem 0.5rem;
-  border-bottom: 1px solid #dae1ec;
+  border-bottom: 1px solid var(--line);
   vertical-align: top;
   overflow-wrap: anywhere;
 }
 .apisec-table th {
-  color: #50617a;
+  color: var(--text-dim);
   font-weight: 600;
 }
 .apisec-mono {
@@ -375,7 +376,7 @@
 }
 .apisec-desc {
   font-size: 0.9rem;
-  color: #50617a;
+  color: var(--text-dim);
   margin: -0.35rem 0 0.65rem;
 }
 @media (max-width: 760px) {
@@ -390,3 +391,4 @@
     max-height: 22rem;
   }
 }
+#api-sec-view .apisec-actions button { font-size: 11px; }

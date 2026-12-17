@@ -1,0 +1,114 @@
+/* ThreatSeal Design Tokens — Monochrome Dark Forensic System */
+:root {
+  --bg: #000000;
+  --surface: rgba(6, 6, 9, 0.78);
+  --surface-2: rgba(12, 12, 16, 0.84);
+  --surface-3: rgba(18, 18, 24, 0.90);
+  --hero-gutter: clamp(20px, 5vw, 100px);
+
+  --text: #ffffff;
+  --text-dim: rgba(255, 255, 255, 0.68);
+  --text-dimmer: rgba(255, 255, 255, 0.46);
+  --text-faint: rgba(255, 255, 255, 0.30);
+
+  --line: rgba(255, 255, 255, 0.14);
+  --line-strong: rgba(255, 255, 255, 0.28);
+  --line-focus: rgba(255, 255, 255, 0.78);
+
+  --fill-ghost: rgba(255, 255, 255, 0.045);
+  --fill-solid: rgba(255, 255, 255, 0.10);
+  --fill-hover: rgba(255, 255, 255, 0.16);
+  --fill-active: #ffffff;
+  --text-active: #000000;
+
+  /* Restrained forensic stage accents (no neon, no purple, no glow) */
+  --s0: #8fa3b8;
+  --s1: #6fb1d6;
+  --s2: #d6b86f;
+  --s3: #e08256;
+  --s4: #e05a5a;
+
+  /* Status accents */
+  --danger: #e05a5a;
+  --danger-bg: rgba(224, 90, 90, 0.14);
+  --warn: #d6b86f;
+  --warn-bg: rgba(214, 184, 111, 0.14);
+  --ok: #68b88a;
+  --ok-bg: rgba(104, 184, 138, 0.14);
+  --synthetic: #e0c878;
+  --synthetic-bg: rgba(224, 200, 120, 0.16);
+
+  /* Typography stacks (offline-safe: uses Sora / JetBrains Mono if installed locally) */
+  --font-display: "Sora", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+
+  /* Layout & geometry — sharp rectangles only */
+  --radius: 0px;
+  --gutter: clamp(16px, 3vw, 48px);
+  --max-w: 1520px;
+
+  /* Motion */
+  --ease-premium: cubic-bezier(0.16, 1, 0.3, 1);
+  --t-fast: 0.22s ease;
+
+  color-scheme: dark;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 300;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+:focus-visible {
+  outline: 1px solid var(--line-focus);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@font-face {
+  font-family: "Sora";
+  src: url("/assets/sora.woff2") format("woff2");
+  font-weight: 100 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/assets/jetbrainsmono.woff2") format("woff2");
+  font-weight: 100 800;
+  font-display: swap;
+}
