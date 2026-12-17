@@ -33,7 +33,7 @@ function list() {
       el("strong", item.score + " pts"),
       el("b", item.actor),
       el("small", item.reason),
-      el("small", item.day + " · " + item.signals + " signals"),
+      el("small", item.day + " · " + item.signals + (item.signals === 1 ? " signal" : " signals")),
     );
     button.setAttribute("aria-pressed", selected === item.actor);
     button.onclick = () => openCase(item.actor, item.day);

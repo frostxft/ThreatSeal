@@ -42,7 +42,7 @@ def cohort(folder, answers):
             group, key=lambda s: hashlib.sha256(("cp1" + s).encode()).digest()
         )[:n]
 
-    return set(pick(people & known, 10) + pick(people - known, 40))
+    return set(pick(people & known, 10) + pick(people - known, 90))
 
 
 def normalize(source, r):
@@ -83,25 +83,35 @@ def normalize(source, r):
 
 def ingest(conn, path, source, users):
     rejected = 0
-    with path.open(encoding="utf-8-sig", errors="replace") as f:
-        keys = f.readline().strip().split(",")
+    digest = hashlib.sha256()
+    selected = {user.encode() for user in users}
+    with path.open("rb") as f:
+        header = f.readline()
+        digest.update(header)
+        keys = header.decode("utf-8-sig").strip().split(",")
+        if keys[:3] != ["id", "date", "user"]:
+            raise ValueError(f"Unexpected {source} column order")
         required = {"user", "id", "date", "pc", *FIELDS[source].split()}
         if not required.issubset(keys):
             raise ValueError(f"{source} missing {required - set(keys)}")
         for line in f:
             # Release uses one physical line per event and unquoted account IDs.
-            parts = line.split(",", 3)
+            digest.update(line)
+            parts = line.split(b",", 3)
             if len(parts) < 4:
                 rejected += 1
                 continue
             if not parts[2].strip():
                 rejected += 1
                 continue
-            if parts[2] not in users:
+            if parts[2] not in selected:
                 continue
             try:
                 row = normalize(
-                    source, dict(zip(keys, next(csv.reader([line], strict=True))))
+                    source,
+                    dict(
+                        zip(keys, next(csv.reader([line.decode("utf-8")], strict=True)))
+                    ),
                 )
             except (ValueError, IndexError, KeyError, csv.Error):
                 rejected += 1
@@ -116,7 +126,7 @@ def ingest(conn, path, source, users):
                     != row
                 ):
                     raise
-    return rejected
+    return rejected, digest.hexdigest()
 
 
 def build(folder, users, db=DB):
@@ -128,11 +138,12 @@ def build(folder, users, db=DB):
         c.executescript("""create table events(source,id,actor,ts,pc,detail,external,primary key(source,id));
   create table manifest(data);""")
         rejected = {}
+        hashes = {}
         for source in FIELDS:
             path = folder / (source + ".csv")
             if path.exists():
                 print("Reading", source, flush=True)
-                rejected[source] = ingest(c, path, source, users)
+                rejected[source], hashes[source] = ingest(c, path, source, users)
         if not c.execute("select 1 from events limit 1").fetchone():
             raise ValueError("Empty snapshot")
         c.execute("create index timeline on events(actor,ts,source,id)")
@@ -142,6 +153,7 @@ def build(folder, users, db=DB):
                 json.dumps(
                     {
                         "rejected": rejected,
+                        "sha256": hashes,
                         "users": sorted(users),
                         "missing": sorted(FIELDS.keys() - rejected.keys()),
                         "release": "CERT r4.2 · synthetic",

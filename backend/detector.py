@@ -24,7 +24,7 @@ def detect(rows):
         elif e["source"] == "file" and pc in active:
             start, connect = active[pc]
             if timedelta(0) < when - start <= timedelta(minutes=10):
-                kind = "File activity after USB connection"
+                kind = "Removable media copy after USB connection"
                 refs = [connect, ref]
                 points = 40
         if not kind:
