@@ -6,6 +6,8 @@ ThreatSeal turns the CMU CERT r4.2 synthetic insider-threat dataset into a ranke
 
 [Product requirements](docs/PRD.md) · [Design](docs/DESIGN.md) · [API contract](docs/API.md) · [Benchmark results](docs/RESULTS.md) · [Checkpoints](CHECKPOINTS.md)
 
+> **Diagrams:** all diagrams are native draw.io files in [`docs/diagrams/`](docs/diagrams) (`.drawio` sources + `.png` previews in the README, with `.svg` vector exports also included). Open the `.drawio` files in draw.io / diagrams.net or the VS Code draw.io extension to edit them.
+
 ---
 
 ## Table of Contents
@@ -34,10 +36,12 @@ ThreatSeal turns the CMU CERT r4.2 synthetic insider-threat dataset into a ranke
 | --- | --- |
 | **Leak investigation (CP1)** | Ranks accounts by their strongest daily deviation from their own 60-day history using 24 causal behavioral features. |
 | **Campaign stages** | Groups evidence into five review hypotheses (S0–S4) without declaring a verdict. |
-| **Evidence-first UI** | Selecting a reason highlights the supporting source records and surrounding activity. |
+| **Plain-English evidence** | Signal titles and summaries are translated for reviewers, with resolved employee names; raw API fields stay intact. |
+| **Evidence-first UI** | Selecting a reason highlights the supporting source records and surrounding activity; each record shows a `Ref:` source ID. |
 | **Cross-account context** | Retains minimal logon/email records for linked accounts outside the ranked cohort. |
 | **Case exports** | Deterministic JSON with SHA-256 checksums and an append-only predecessor chain. |
 | **Phishing review (CP2)** | Offline email analyzer plus a CERT metadata queue with lookalike, header, content, and behavioral signals. |
+| **Separated email views** | Queue inspection and the live email check work independently, so one never overwrites the other. |
 | **Policy-driven** | Behavior is configured in `policy.yaml` and validated with Pydantic. |
 | **Zero build frontend** | Vanilla HTML, CSS, and ES modules served directly by FastAPI. |
 
@@ -45,43 +49,13 @@ ThreatSeal turns the CMU CERT r4.2 synthetic insider-threat dataset into a ranke
 
 ## System Architecture
 
-```mermaid
-flowchart TB
-    subgraph Offline["Offline Pipeline (server stopped)"]
-        CERT["CERT r4.2 CSVs<br/>+ LDAP + answers"]
-        IMP["backend.importer"]
-        CTX["backend.context"]
-        FEAT["backend.features"]
-        SCORE["backend.scoring"]
-        BENCH["backend.benchmark"]
-        CERT --> IMP --> DB1[("cert-v2.sqlite")]
-        CERT --> CTX --> DB2[("context.sqlite")]
-        DB1 --> FEAT --> SCORE --> BENCH --> RES["v2-results.json"]
-        DB2 --> FEAT
-    end
+![ThreatSeal system architecture](docs/diagrams/system-architecture.png)
 
-    subgraph Runtime["Local Runtime (loopback only)"]
-        API["backend.main<br/>FastAPI"]
-        PHISH["backend.phishing<br/>/v1/email/*"]
-        UI["frontend/<br/>Vanilla JS desk"]
-        API --- PHISH
-        API --> UI
-    end
-
-    DB1 -. read-only .-> API
-    DB2 -. read-only .-> API
-    RES -. read-only .-> API
-    POLICY["policy.yaml"] -. validated .-> API
-    POLICY -. validated .-> FEAT
-    POLICY -. validated .-> PHISH
-
-    API --> EXP[("exports.log<br/>digest chain")]
-    UI --> EXP
-```
+*Editable source: [docs/diagrams/system-architecture.drawio](docs/diagrams/system-architecture.drawio)*
 
 **Design principles**
 
-- **Offline compute, read-only serving.** Expensive feature extraction, scoring, and benchmarking run once; the API only reads snapshots.
+- **Offline compute, read-only serving.** Expensive feature extraction, scoring, and benchmarking run once; the API reads precomputed snapshots only.
 - **Single process, minimal dependencies.** FastAPI + SQLite + NumPy/scikit-learn; no external services.
 - **Evidence over verdicts.** Every score maps to source references and explanations for human review.
 
@@ -89,20 +63,9 @@ flowchart TB
 
 ## Data Pipeline
 
-```mermaid
-flowchart LR
-    A["1 · Import<br/>backend.importer"] --> B["2 · Context<br/>backend.context"]
-    B --> C["3 · Features<br/>backend.features"]
-    C --> D["4 · Score<br/>backend.scoring"]
-    D --> E["5 · Benchmark<br/>backend.benchmark"]
-    E --> F["6 · Serve<br/>uvicorn backend.main:app"]
+![ThreatSeal data pipeline](docs/diagrams/data-pipeline.png)
 
-    A -.-> A1["cert-v2.sqlite<br/>events, LDAP, manifest"]
-    B -.-> B1["context.sqlite<br/>linked account records"]
-    C -.-> C1["daily, sessions, owners"]
-    D -.-> D1["scores table<br/>self_z, stages, model"]
-    E -.-> E1["v2-results.json<br/>held-out metrics"]
-```
+*Editable source: [docs/diagrams/data-pipeline.drawio](docs/diagrams/data-pipeline.drawio)*
 
 | Step | Command | Output |
 | --- | --- | --- |
@@ -117,33 +80,9 @@ flowchart LR
 
 ## Investigation Workflow
 
-```mermaid
-sequenceDiagram
-    actor Reviewer
-    participant UI as Frontend Desk
-    participant API as FastAPI /v1
-    participant DB as SQLite Snapshots
+![ThreatSeal investigation workflow](docs/diagrams/investigation-workflow.png)
 
-    Reviewer->>UI: Open desk / search account
-    UI->>API: GET /v1/summary, /v1/cases
-    API->>DB: Read ranking + manifest
-    API-->>UI: Ranked queue
-
-    Reviewer->>UI: Select account + day
-    UI->>API: GET /v1/cases/{actor}
-    API-->>UI: Timeline, narrative, LDAP, alert links
-    UI->>API: GET /v1/investigate/{actor}?day=
-    API->>DB: Load reasons + source events
-    API-->>UI: Ordered evidence rows
-
-    Reviewer->>UI: Select reason / show all activity
-    UI-->>Reviewer: Highlighted source records
-
-    Reviewer->>UI: Export case
-    UI->>API: GET /v1/investigate/{actor}/export?day=
-    API->>API: Verify lock, append digest record
-    API-->>Reviewer: Deterministic JSON + X-Checksum-SHA256
-```
+*Editable source: [docs/diagrams/investigation-workflow.drawio](docs/diagrams/investigation-workflow.drawio)*
 
 ---
 
@@ -151,19 +90,9 @@ sequenceDiagram
 
 Stages organize evidence into review hypotheses. They are not verdicts.
 
-```mermaid
-flowchart LR
-    S0["S0 · Precursor<br/>Job-site visits<br/>Competitor contact"] --> S1["S1 · Access / Preparation<br/>After-hours logons<br/>Unfamiliar PCs<br/>Monitoring tools<br/>Executable copies"]
-    S1 --> S2["S2 · Collection<br/>Copy volume<br/>Archives<br/>New file types"]
-    S2 --> S3["S3 · Possible Transfer<br/>Odd USB use<br/>External attachments<br/>Leak / cloud visits"]
-    S3 --> S4["S4 · Possible Misuse<br/>Other account's session<br/>Followed by owner mail<br/>Broad recipients"]
+![ThreatSeal campaign stages](docs/diagrams/campaign-stages.png)
 
-    style S0 fill:#e8f1fb,stroke:#3b6ea5
-    style S1 fill:#e8f1fb,stroke:#3b6ea5
-    style S2 fill:#fff4d6,stroke:#b58b00
-    style S3 fill:#ffe3d1,stroke:#c05a1e
-    style S4 fill:#ffd9d9,stroke:#b33a3a
-```
+*Editable source: [docs/diagrams/campaign-stages.drawio](docs/diagrams/campaign-stages.drawio)*
 
 **How ranking and evidence differ**
 
@@ -182,7 +111,7 @@ ThreatSeal/
 │  ├─ importer.py        CERT CSV → SQLite snapshot, hashes, cohort
 │  ├─ metadata.py        LDAP + derived event metadata
 │  ├─ context.py         Cross-account minimal snapshot
-│  ├─ presentation.py    Display names, summaries, workstation owners
+│  ├─ presentation.py    Display names, event summaries, plain-English reasons
 │  ├─ features.py        24 daily features, sessions, ownership
 │  ├─ baseline.py        Causal self + peer robust baselines
 │  ├─ rules.py           Stage reasons and explanations
@@ -194,7 +123,9 @@ ThreatSeal/
 │  └─ phishing/          Email parser, lookalikes, scoring, router, samples
 ├─ frontend/             Static single-page desk (HTML/CSS/ES modules)
 ├─ tests/                unittest suite
-├─ docs/                 PRD, design, API, results, demo script
+├─ docs/
+│  ├─ diagrams/          Editable .drawio diagrams + PNG/SVG previews
+│  └─ *.md               PRD, design, API, results, demo script
 ├─ policy.yaml           Tunable detection and phishing rules
 ├─ pyproject.toml        Python 3.12–3.13 dependencies
 ├─ CHECKPOINTS.md        Walkthroughs and checkpoint notes
@@ -255,7 +186,7 @@ sqlite3 .data/cert-v2.sqlite 'create index if not exists idx_events_source_actor
 
 1. **Start from the queue** — search by name or account ID; accounts are ranked by peak self-baseline score.
 2. **Pick a day** — open the peak day or any recorded activity day with the date picker.
-3. **Read the evidence** — select a reason to highlight its source records; compare timestamp, account, and workstation.
+3. **Read the evidence** — reasons use plain-English titles and summaries with resolved employee names. Selecting a reason highlights its supporting source records; each record carries a `Ref:` source ID.
 4. **Show all activity** — add surrounding workstation, device, email, file, and web context.
 5. **Use range view** — inspect up to 60 inclusive days of an account's activity.
 6. **Export a case** — download deterministic JSON and save the displayed SHA-256 separately.
@@ -268,9 +199,10 @@ uv run python -m backend.exports --expected-head YOUR_SAVED_LATEST_SHA256 path/t
 
 ### Email threats
 
-- Open <http://127.0.0.1:8080/?view=email> for the CERT queue and synthetic fixtures.
-- Paste a raw email and select **Analyze**, or POST to `/v1/email/analyze`.
-- Try loaders: **CEO fraud**, **Lookalike + SPF fail**, **Benign newsletter**.
+1. Open <http://127.0.0.1:8080/?view=email>.
+2. Select a message from the queue to inspect its evidence, **or** choose **Live email check** to open the paste-and-analyze form.
+3. The queue detail and live check are separate views with independent selection states, so analyzing a message does not replace the queue selection.
+4. Try loaders: **CEO fraud**, **Lookalike + SPF fail**, **Benign newsletter** — or POST to `/v1/email/analyze`.
 
 ```json
 {
@@ -305,7 +237,7 @@ uv run python -m backend.exports --expected-head YOUR_SAVED_LATEST_SHA256 path/t
 | POST | `/v1/email/analyze` | Analyze raw or structured email |
 | GET | `/v1/email/samples` | Synthetic regression fixtures |
 
-See [docs/API.md](docs/API.md) for payloads and error semantics.
+Case timeline and investigation reasons include `plain_title` and `plain_summary` alongside the original `title` and `explanation` fields. See [docs/API.md](docs/API.md) for payloads and error semantics.
 
 ---
 
@@ -316,21 +248,14 @@ See [docs/API.md](docs/API.md) for payloads and error semantics.
 - **24 daily features** covering after-hours activity, USB, file copies, external mail, browsing, unfamiliar workstations, watchlists, executables/archives, and credential-misuse sequences.
 - **Causal baselines:** prior 60-day median and scaled MAD per account and role; no future data crosses backward.
 - **Cold starts:** role reference bands when personal history is below the minimum.
+- **Plain-English presentation:** server-side mapping translates signal keys into reviewer-friendly titles and summaries, resolves account IDs to employee names when known, and keeps raw fields unchanged for auditability.
 - **Transparency:** each reason includes contribution, explanation, and `[source, id]` references; missing evidence and inferences are explicitly stated.
 
 ### Phishing detection (CP2)
 
-```mermaid
-flowchart LR
-    IN["Raw EML or<br/>structured JSON"] --> PARSE["Parse headers,<br/>HTML links, text,<br/>attachments"]
-    PARSE --> HEAD["Header checks<br/>multiple From, Display name,<br/>Reply-To, Return-Path,<br/>SPF/DKIM/DMARC claims"]
-    PARSE --> LINK["Link checks<br/>lookalike domains, masked links,<br/>literal IPs, shorteners,<br/>dangerous schemes"]
-    PARSE --> CONTENT["Content checks<br/>urgency, credentials,<br/>financial lures, risky files"]
-    HEAD --> SCORE["Explainable score<br/>0–100 capped, raw_score"]
-    LINK --> SCORE
-    CONTENT --> SCORE
-    SCORE --> OUT["Verdict + reasons +<br/>evidence (no execution,<br/>no network calls)"]
-```
+![ThreatSeal phishing detection flow](docs/diagrams/phishing-detection-flow.png)
+
+*Editable source: [docs/diagrams/phishing-detection-flow.drawio](docs/diagrams/phishing-detection-flow.drawio)*
 
 - **CERT metadata signals:** cross-account session linking, off-hours first-seen external attachments, broad recipient lists, self-send external attachments, recipient lookalikes.
 - **Auth claims are unverified:** CERT records use `not_present_in_source`; supplied SPF/DKIM/DMARC values are treated as claims.
@@ -400,3 +325,4 @@ Held-out test period: 6 Feb – 17 May 2011 (13 active scenario accounts). CERT 
 | [docs/RESULTS.md](docs/RESULTS.md) | Benchmark tables, ablations, false positives |
 | [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) | Demo notes |
 | [CHECKPOINTS.md](CHECKPOINTS.md) | Checkpoint walkthroughs and revisions |
+| [docs/diagrams/](docs/diagrams) | Editable draw.io diagrams with PNG/SVG previews |

@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1220" height="400" viewBox="0 0 1220 400" role="img" aria-label="ThreatSeal Data Pipeline">
+<defs>
+<marker id="arrow-475569" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#475569"/></marker>
+</defs>
+<rect x="0" y="0" width="1220" height="400" fill="#ffffff"/>
+<path d="M 208.0 135.0 L 238.0 135.0" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-475569)"/>
+<path d="M 406.0 135.0 L 436.0 135.0" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-475569)"/>
+<path d="M 604.0 135.0 L 634.0 135.0" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-475569)"/>
+<path d="M 802.0 135.0 L 832.0 135.0" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-475569)"/>
+<path d="M 1000.0 135.0 L 1030.0 135.0" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-475569)"/>
+<path d="M 124.0 210.0 L 124.0 250.0" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6 4" marker-end="url(#arrow-475569)"/>
+<path d="M 322.0 210.0 L 322.0 250.0" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6 4" marker-end="url(#arrow-475569)"/>
+<path d="M 520.0 210.0 L 520.0 250.0" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6 4" marker-end="url(#arrow-475569)"/>
+<path d="M 718.0 210.0 L 718.0 250.0" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6 4" marker-end="url(#arrow-475569)"/>
+<path d="M 916.0 210.0 L 916.0 250.0" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6 4" marker-end="url(#arrow-475569)"/>
+<path d="M 1114.0 210.0 L 1114.0 250.0" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6 4" marker-end="url(#arrow-475569)"/>
+<rect x="40" y="60" width="168" height="150" rx="10" fill="#dae8fc" stroke="#6c8ebf" stroke-width="1.8"/>
+<text x="124.0" y="112.2" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="14.5" font-weight="700" fill="#1e293b">1 · Import</text>
+<text x="124.0" y="133.2" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.8" fill="#334155">backend.importer</text>
+<text x="124.0" y="149.8" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.8" fill="#334155">CERT CSVs → SQLite</text>
+<text x="124.0" y="166.2" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.8" fill="#334155">hashes + metadata</text>
+<rect x="238" y="60" width="168" height="150" rx="10" fill="#dae8fc" stroke="#6c8ebf" stroke-width="1.8"/>
+<text x="322.0" y="112.2" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="14.5" font-weight="700" fill="#1e293b">2 · Context</text>
+<text x="322.0" y="133.2" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.8" fill="#334155">backend.context</text>
+<text x="322.0" y="149.8" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.8" fill="#334155">linked-account</text>
+<text x="322.0" y="166.2" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.8" fill="#334155">logon &amp; email</text>
+<rect x="436" y="60" width="168" height="150" rx="10" fill="#d5e8d4" stroke="#82b366" stroke-width="1.8"/>
+<text x="520.0" y="112.2" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="14.5" font-weight="700" fill="#1e293b">3 · Features</text>
+<text x="520.0" y="133.2" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.8" fill="#334155">backend.features</text>
+<text x="520.0" y="149.8" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.8" fill="#334155">24 daily signals</text>
+<text x="520.0" y="166.2" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.8" fill="#334155">sessions · owners</text>
+<rect x="634" y="60" width="168" height="150" rx="10" fill="#fff2cc" stroke="#d6b656" stroke-width="1.8"/>
+<text x="718.0" y="112.2" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="14.5" font-weight="700" fill="#1e293b">4 · Score</text>
+<text x="718.0" y="133.2" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.8" fill="#334155">backend.scoring</text>
+<text x="718.0" y="149.8" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.8" fill="#334155">causal baselines</text>
+<text x="718.0" y="166.2" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.8" fill="#334155">stages · campaigns</text>
+<rect x="832" y="60" width="168" height="150" rx="10" fill="#ffe6cc" stroke="#d79b00" stroke-width="1.8"/>
+<text x="916.0" y="112.2" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="14.5" font-weight="700" fill="#1e293b">5 · Benchmark</text>
+<text x="916.0" y="133.2" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.8" fill="#334155">backend.benchmark</text>
+<text x="916.0" y="149.8" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.8" fill="#334155">chronological eval</text>
+<text x="916.0" y="166.2" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.8" fill="#334155">ROC-AUC · P@K</text>
+<rect x="1030" y="60" width="168" height="150" rx="10" fill="#e1d5e7" stroke="#9673a6" stroke-width="1.8"/>
+<text x="1114.0" y="112.2" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="14.5" font-weight="700" fill="#1e293b">6 · Serve</text>
+<text x="1114.0" y="133.2" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.8" fill="#334155">uvicorn</text>
+<text x="1114.0" y="149.8" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.8" fill="#334155">FastAPI + static UI</text>
+<text x="1114.0" y="166.2" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.8" fill="#334155">127.0.0.1:8080</text>
+<rect x="40" y="250" width="168" height="66" rx="10" fill="#eef2f7" stroke="#cbd5e1" stroke-width="1.8"/>
+<text x="124.0" y="276.8" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="14.5" font-weight="700" fill="#1e293b">cert-v2.sqlite</text>
+<text x="124.0" y="297.8" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.8" fill="#334155">events · LDAP · manifest</text>
+<rect x="238" y="250" width="168" height="66" rx="10" fill="#eef2f7" stroke="#cbd5e1" stroke-width="1.8"/>
+<text x="322.0" y="276.8" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="14.5" font-weight="700" fill="#1e293b">context.sqlite</text>
+<text x="322.0" y="297.8" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.8" fill="#334155">linked account records</text>
+<rect x="436" y="250" width="168" height="66" rx="10" fill="#eef2f7" stroke="#cbd5e1" stroke-width="1.8"/>
+<text x="520.0" y="276.8" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="14.5" font-weight="700" fill="#1e293b">daily · sessions</text>
+<text x="520.0" y="297.8" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.8" fill="#334155">owners tables</text>
+<rect x="634" y="250" width="168" height="66" rx="10" fill="#eef2f7" stroke="#cbd5e1" stroke-width="1.8"/>
+<text x="718.0" y="276.8" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="14.5" font-weight="700" fill="#1e293b">scores table</text>
+<text x="718.0" y="297.8" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.8" fill="#334155">self_z · reasons · window</text>
+<rect x="832" y="250" width="168" height="66" rx="10" fill="#eef2f7" stroke="#cbd5e1" stroke-width="1.8"/>
+<text x="916.0" y="276.8" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="14.5" font-weight="700" fill="#1e293b">v2-results.json</text>
+<text x="916.0" y="297.8" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.8" fill="#334155">held-out metrics</text>
+<rect x="1030" y="250" width="168" height="66" rx="10" fill="#eef2f7" stroke="#cbd5e1" stroke-width="1.8"/>
+<text x="1114.0" y="276.8" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="14.5" font-weight="700" fill="#1e293b">Local desk + API</text>
+<text x="1114.0" y="297.8" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.8" fill="#334155">loopback only</text>
+<text x="610.0" y="355" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="12.5" font-style="italic" fill="#64748b">Steps 1–5 are offline jobs run once with the server stopped  ·  Step 6 serves precomputed snapshots read-only</text>
+</svg>

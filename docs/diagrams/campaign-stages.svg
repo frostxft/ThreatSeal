@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="440" viewBox="0 0 1240 440" role="img" aria-label="ThreatSeal Campaign Stages">
+<defs>
+<marker id="arrow-475569" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#475569"/></marker>
+<clipPath id="clip-s0"><rect x="35" y="40" width="210" height="220" rx="10"/></clipPath>
+<clipPath id="clip-s1"><rect x="275" y="40" width="210" height="220" rx="10"/></clipPath>
+<clipPath id="clip-s2"><rect x="515" y="40" width="210" height="220" rx="10"/></clipPath>
+<clipPath id="clip-s3"><rect x="755" y="40" width="210" height="220" rx="10"/></clipPath>
+<clipPath id="clip-s4"><rect x="995" y="40" width="210" height="220" rx="10"/></clipPath>
+</defs>
+<rect x="0" y="0" width="1240" height="440" fill="#ffffff"/>
+<path d="M 245.0 150.0 L 275.0 150.0" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-475569)"/>
+<path d="M 485.0 150.0 L 515.0 150.0" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-475569)"/>
+<path d="M 725.0 150.0 L 755.0 150.0" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-475569)"/>
+<path d="M 965.0 150.0 L 995.0 150.0" fill="none" stroke="#475569" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow-475569)"/>
+<rect x="35" y="40" width="210" height="220" rx="10" fill="#d5e8d4" stroke="#82b366" stroke-width="1.8"/>
+<rect x="35" y="40" width="210" height="44" fill="#3f7a4a" clip-path="url(#clip-s0)"/>
+<text x="140.0" y="67.5" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#ffffff">S0 · Precursor</text>
+<text x="140.0" y="159.2" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.8" fill="#334155">Job-site browsing</text>
+<text x="140.0" y="175.8" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.8" fill="#334155">Competitor web visits</text>
+<text x="140.0" y="192.2" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.8" fill="#334155">Competitor email contact</text>
+<rect x="275" y="40" width="210" height="220" rx="10" fill="#dae8fc" stroke="#6c8ebf" stroke-width="1.8"/>
+<rect x="275" y="40" width="210" height="44" fill="#3f6f9f" clip-path="url(#clip-s1)"/>
+<text x="380.0" y="67.5" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#ffffff">S1 · Access / Prep</text>
+<text x="380.0" y="151.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.8" fill="#334155">After-hours logons</text>
+<text x="380.0" y="167.5" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.8" fill="#334155">Unfamiliar workstations</text>
+<text x="380.0" y="184.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.8" fill="#334155">Monitoring-tool visits</text>
+<text x="380.0" y="200.5" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.8" fill="#334155">Executable copies</text>
+<rect x="515" y="40" width="210" height="220" rx="10" fill="#fff2cc" stroke="#d6b656" stroke-width="1.8"/>
+<rect x="515" y="40" width="210" height="44" fill="#8a6d1f" clip-path="url(#clip-s2)"/>
+<text x="620.0" y="67.5" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#ffffff">S2 · Collection</text>
+<text x="620.0" y="159.2" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.8" fill="#334155">Copy-volume spikes</text>
+<text x="620.0" y="175.8" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.8" fill="#334155">Archives (.zip / .rar)</text>
+<text x="620.0" y="192.2" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.8" fill="#334155">New file extensions</text>
+<rect x="755" y="40" width="210" height="220" rx="10" fill="#ffe6cc" stroke="#d79b00" stroke-width="1.8"/>
+<rect x="755" y="40" width="210" height="44" fill="#a05e00" clip-path="url(#clip-s3)"/>
+<text x="860.0" y="67.5" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#ffffff">S3 · Possible Transfer</text>
+<text x="860.0" y="159.2" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.8" fill="#334155">Unusual USB use</text>
+<text x="860.0" y="175.8" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.8" fill="#334155">External attachments</text>
+<text x="860.0" y="192.2" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.8" fill="#334155">Leak / cloud-site visits</text>
+<rect x="995" y="40" width="210" height="220" rx="10" fill="#f8cecc" stroke="#b85450" stroke-width="1.8"/>
+<rect x="995" y="40" width="210" height="44" fill="#9c3b36" clip-path="url(#clip-s4)"/>
+<text x="1100.0" y="67.5" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#ffffff">S4 · Possible Misuse</text>
+<text x="1100.0" y="159.2" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.8" fill="#334155">Other account&#x27;s session</text>
+<text x="1100.0" y="175.8" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.8" fill="#334155">Followed by owner email</text>
+<text x="1100.0" y="192.2" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.8" fill="#334155">Unusually broad recipients</text>
+<rect x="35" y="312" width="1170" height="78" rx="10" fill="#eef2f7" stroke="#cbd5e1" stroke-width="1.8"/>
+<text x="620.0" y="336.5" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="14.5" font-weight="700" fill="#1e293b">Review hypotheses — not verdicts</text>
+<text x="620.0" y="357.5" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.8" fill="#334155">Ranking uses the peak self-baseline day. The campaign window and stages organize evidence around it;</text>
+<text x="620.0" y="374.0" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="11.8" fill="#334155">they do not change the ranking score.</text>
+</svg>
