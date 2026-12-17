@@ -63,6 +63,84 @@
 .apisec-panel > h2 {
   margin-bottom: 0.6rem;
 }
+.apisec-sim-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  align-items: center;
+  margin-top: .5rem;
+}
+.apisec-stream-badge {
+  display: inline-block;
+  font-size: .75rem;
+  font-weight: 700;
+  padding: .15rem .5rem;
+  border-radius: 999px;
+  background: #e0edff;
+  color: #1e3a8a;
+  margin-left: .4rem;
+}
+.apisec-stream-row {
+  border-left: 4px solid #16a34a !important;
+  background: #f0fdf4 !important;
+}
+.apisec-stream-row.attack {
+  border-left-color: #dc2626 !important;
+  background: #fef2f2 !important;
+}
+.apisec-stream-row.warn {
+  border-left-color: #d97706 !important;
+  background: #fffbeb !important;
+}
+.apisec-toast {
+  position: fixed;
+  right: 1.25rem;
+  bottom: 1.25rem;
+  z-index: 9999;
+  width: min(390px, calc(100vw - 2rem));
+  background: #122338;
+  color: #fff;
+  border: 2px solid #dc2626;
+  border-radius: 10px;
+  padding: .9rem 1rem;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.28);
+  display: flex;
+  flex-direction: column;
+  gap: .45rem;
+}
+.apisec-toast-title {
+  font-weight: 700;
+  font-size: .98rem;
+  color: #fecaca;
+}
+.apisec-toast-body {
+  font-size: .88rem;
+  line-height: 1.35;
+  color: #e2e8f0;
+  overflow-wrap: anywhere;
+}
+.apisec-toast-actions {
+  display: flex;
+  gap: .5rem;
+  margin-top: .2rem;
+}
+.apisec-toast-actions button {
+  padding: .35rem .7rem;
+  border-radius: 6px;
+  font-size: .84rem;
+  cursor: pointer;
+}
+.apisec-toast-inspect {
+  background: #dc2626;
+  color: #fff;
+  border: 1px solid #dc2626;
+  font-weight: 600;
+}
+.apisec-toast-dismiss {
+  background: transparent;
+  color: #cbd5e1;
+  border: 1px solid #475569;
+}
 #api-sec-view section {
   padding: 0.25rem 0 1rem;
   min-width: 0;

@@ -140,9 +140,82 @@ function init() {
   let detailRequest = 0;
   let selectedId = null;
   let scenariosCache = [];
+  let actorsCache = ACTORS.map((id) => ({ actor: id, display_name: id }));
+  let activeStreamToken = 0;
+  let toastEl = null;
   let simBuilt = false;
   let checkBuilt = false;
   let hashesTableBody = null;
+
+  function dismissToast() {
+    if (toastEl) {
+      toastEl.remove();
+      toastEl = null;
+    }
+  }
+
+  function showAttackToast(alert) {
+    dismissToast();
+    toastEl = document.createElement("div");
+    toastEl.className = "apisec-toast";
+    toastEl.setAttribute("role", "alert");
+    add(toastEl, "div", "⚠ Unauthorized API attack detected", "apisec-toast-title");
+    const who = alert.display_name ? `${alert.display_name} (${alert.actor})` : alert.actor;
+    const reason = alert.top_reason || "Attempted to access an unauthorized endpoint";
+    add(
+      toastEl,
+      "div",
+      `${who} ran ${alert.method} ${alert.endpoint} (HTTP ${alert.status}) — ${reason}.`,
+      "apisec-toast-body"
+    );
+    const actions = add(toastEl, "div", "", "apisec-toast-actions");
+    const inspectBtn = add(actions, "button", "Inspect alert", "apisec-toast-inspect");
+    inspectBtn.type = "button";
+    inspectBtn.addEventListener("click", () => {
+      dismissToast();
+      selectedId = alert.id;
+      setMode("inspection");
+      selectedId = alert.id;
+      syncQueueSelection();
+      renderAlert(alert);
+    });
+    const closeBtn = add(actions, "button", "Dismiss", "apisec-toast-dismiss");
+    closeBtn.type = "button";
+    closeBtn.addEventListener("click", dismissToast);
+    document.body.append(toastEl);
+  }
+
+  async function loadActors() {
+    try {
+      const resp = await fetch("/v1/suspects");
+      if (!resp.ok) return;
+      const rows = await resp.json();
+      if (Array.isArray(rows) && rows.length) {
+        const seen = new Set();
+        const merged = [];
+        for (const r of rows) {
+          if (r.actor && !seen.has(r.actor)) {
+            seen.add(r.actor);
+            merged.push({ actor: r.actor, display_name: r.display_name || r.actor });
+          }
+        }
+        for (const id of ACTORS) {
+          if (!seen.has(id)) merged.push({ actor: id, display_name: id });
+        }
+        actorsCache = merged;
+      }
+    } catch {
+      // Keep default ACTORS list.
+    }
+  }
+
+  const LIVE_IDOR_ID = "__live_idor_stream__";
+  const LIVE_IDOR_META = {
+    id: LIVE_IDOR_ID,
+    title: "Live stream: 5 normal requests → sudden IDOR attack",
+    description:
+      "Streams 5 normal HTTP requests for the chosen employee (~0.6s each), then suddenly triggers an unauthorized IDOR request to another employee's record and pops up a live alert.",
+  };
 
   function setMode(mode) {
     // Strictly ONE right-pane mode visible at a time.
@@ -193,7 +266,9 @@ function init() {
 
     if (typeof item.linked_case_url === "string" && item.linked_case_url.startsWith("/?actor=")) {
       const link = add(inspectionEl, "a", "Open linked investigation", "apisec-case-link");
-      link.href = item.linked_case_url;
+      link.href = item.linked_actor
+        ? "/?actor=" + encodeURIComponent(item.linked_actor)
+        : item.linked_case_url.split("&")[0];
     }
 
     if (item.matched_file) {
@@ -318,15 +393,26 @@ function init() {
     if (simBuilt) return;
     simBuilt = true;
     simPanel.replaceChildren();
-    add(simPanel, "h2", "Simulate API traffic");
+    const h2 = add(simPanel, "h2", "Simulate API traffic");
+    add(h2, "span", "SIMULATED", "apisec-stream-badge");
     add(
       simPanel,
       "p",
-      "Generate synthetic requests to test BOLA, device fingerprint, and sensitive file hash detection.",
+      "Pick any employee to watch normal HTTP traffic tick in and trigger an unauthorized IDOR/API attack alert.",
       "apisec-meta"
     );
 
     const form = add(simPanel, "form");
+    const actorLabel = add(form, "label", "Employee");
+    actorLabel.htmlFor = "apisec-sim-actor";
+    const actorSelect = add(form, "select");
+    actorSelect.id = "apisec-sim-actor";
+    for (const a of actorsCache) {
+      const label = a.display_name && a.display_name !== a.actor ? `${a.display_name} (${a.actor})` : a.actor;
+      const opt = add(actorSelect, "option", label);
+      opt.value = a.actor;
+    }
+
     const scenLabel = add(form, "label", "Scenario");
     scenLabel.htmlFor = "apisec-sim-scenario";
     const scenSelect = add(form, "select");
@@ -334,65 +420,139 @@ function init() {
 
     const descEl = add(form, "p", "", "apisec-desc");
 
-    for (const s of scenariosCache) {
+    const allScenarios = [LIVE_IDOR_META, ...scenariosCache];
+    for (const s of allScenarios) {
       const opt = add(scenSelect, "option", s.title || s.id);
       opt.value = s.id;
     }
     const updateDesc = () => {
-      const found = scenariosCache.find((s) => s.id === scenSelect.value);
+      const found = allScenarios.find((s) => s.id === scenSelect.value);
       descEl.textContent = found?.description || "";
     };
     scenSelect.addEventListener("change", updateDesc);
     updateDesc();
 
-    const actorLabel = add(form, "label", "Actor");
-    actorLabel.htmlFor = "apisec-sim-actor";
-    const actorSelect = add(form, "select");
-    actorSelect.id = "apisec-sim-actor";
-    for (const actor of ACTORS) {
-      const opt = add(actorSelect, "option", actor);
-      opt.value = actor;
-    }
-
-    const submit = add(form, "button", "Run simulation");
+    const controls = add(form, "div", "", "apisec-sim-controls");
+    const submit = add(controls, "button", "Run simulation");
     submit.type = "submit";
+    const stopBtn = add(controls, "button", "Stop");
+    stopBtn.type = "button";
+    stopBtn.hidden = true;
+    stopBtn.addEventListener("click", () => {
+      ++activeStreamToken;
+      stopBtn.hidden = true;
+      submit.disabled = false;
+      simStatus.textContent = "Simulation stopped.";
+    });
 
     const simStatus = add(simPanel, "p", "", "apisec-meta");
     simStatus.setAttribute("role", "status");
     const resultsWrap = add(simPanel, "div", "", "apisec-sim-results");
 
+    function appendResultRow(alert, isStream) {
+      const isAttack = alert.verdict === "high";
+      const isWarn = alert.verdict === "medium";
+      const cls = isStream
+        ? "apisec-stream-row" + (isAttack ? " attack" : isWarn ? " warn" : "")
+        : "";
+      const btn = add(resultsWrap, "button", "", cls);
+      btn.type = "button";
+      const statusText = alert.status ? ` [${alert.status}]` : "";
+      add(btn, "strong", ([alert.method, alert.endpoint].filter(Boolean).join(" ") || alert.id) + statusText);
+      addPills(btn, alert);
+      add(btn, "small", alert.top_reason || "Normal traffic — no suspicious signals");
+      btn.addEventListener("click", () => {
+        selectedId = alert.id;
+        setMode("inspection");
+        selectedId = alert.id;
+        syncQueueSelection();
+        renderAlert(alert);
+      });
+    }
+
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
+      const token = ++activeStreamToken;
       submit.disabled = true;
-      simStatus.textContent = "Running simulation…";
       resultsWrap.replaceChildren();
+      const actor = actorSelect.value;
+      const victim = actor === "FBA0348" ? "JLM0364" : "FBA0348";
+      const fp = "fp-workstation-" + actor.slice(-4).toLowerCase();
+
+      if (scenSelect.value === LIVE_IDOR_ID) {
+        stopBtn.hidden = false;
+        const steps = [
+          { method: "GET", endpoint: `/api/v1/users/${actor}/profile`, object_id: actor, object_owner: actor, status: 200 },
+          { method: "GET", endpoint: `/api/v1/documents/my-notes-12`, object_id: "my-notes-12", object_owner: actor, status: 200 },
+          { method: "GET", endpoint: `/api/v1/tasks/assigned`, object_id: "tasks-1", object_owner: actor, status: 200 },
+          { method: "GET", endpoint: `/api/v1/calendar/today`, object_id: "cal-today", object_owner: actor, status: 200 },
+          { method: "GET", endpoint: `/api/v1/notifications`, object_id: "notif-1", object_owner: actor, status: 200 },
+          { method: "GET", endpoint: `/api/v1/hr/salaries/205`, object_id: "205", object_owner: victim, status: 200 },
+          { method: "GET", endpoint: `/api/v1/contracts/1042`, object_id: "1042", object_owner: victim, status: 200 },
+        ];
+        try {
+          let toastShown = false;
+          for (let i = 0; i < steps.length; i++) {
+            if (token !== activeStreamToken) return;
+            const s = steps[i];
+            simStatus.textContent = `Streaming request ${i + 1} of ${steps.length} for ${actor}…`;
+            const alert = await api("/analyze", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                record: true,
+                event: {
+                  ts: new Date().toISOString(),
+                  actor,
+                  token_owner: actor,
+                  device_fingerprint: fp,
+                  user_agent: "Mozilla/5.0 (ThreatSeal-Simulated)",
+                  synthetic: true,
+                  scenario: "live_idor_stream",
+                  ...s,
+                },
+              }),
+            });
+            if (token !== activeStreamToken) return;
+            appendResultRow(alert, true);
+            if (!toastShown && (alert.verdict === "high" || alert.verdict === "medium")) {
+              toastShown = true;
+              showAttackToast(alert);
+            }
+            if (i < steps.length - 1) {
+              await new Promise((r) => setTimeout(r, 600));
+            }
+          }
+          simStatus.textContent = `Stream finished — ${steps.length} simulated HTTP requests sent for ${actor}.`;
+          await refreshAll();
+        } catch (error) {
+          if (token === activeStreamToken) simStatus.textContent = error.message;
+        } finally {
+          if (token === activeStreamToken) {
+            stopBtn.hidden = true;
+            submit.disabled = false;
+          }
+        }
+        return;
+      }
+
+      simStatus.textContent = "Running simulation…";
       try {
         const res = await api("/generate", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             scenario: scenSelect.value,
-            actor: actorSelect.value,
+            actor,
             record: true,
           }),
         });
         const generated = Array.isArray(res.alerts) ? res.alerts : [];
         simStatus.textContent =
           "Generated " + (res.generated_count ?? generated.length) + " synthetic events.";
-        for (const alert of generated) {
-          const btn = add(resultsWrap, "button");
-          btn.type = "button";
-          add(btn, "strong", [alert.method, alert.endpoint].filter(Boolean).join(" ") || alert.id);
-          addPills(btn, alert);
-          add(btn, "small", alert.top_reason || "No configured signals");
-          btn.addEventListener("click", () => {
-            selectedId = alert.id;
-            setMode("inspection");
-            selectedId = alert.id;
-            syncQueueSelection();
-            renderAlert(alert);
-          });
-        }
+        for (const alert of generated) appendResultRow(alert, false);
+        const top = generated.find((a) => a.verdict === "high") || generated.find((a) => a.verdict === "medium");
+        if (top) showAttackToast(top);
         await refreshAll();
       } catch (error) {
         simStatus.textContent = error.message;
@@ -608,20 +768,37 @@ function init() {
     apiTab.setAttribute("aria-pressed", "false");
   }
 
-  if (simBtn) {
-    simBtn.addEventListener("click", async () => {
-      ++detailRequest;
-      if (!scenariosCache.length) {
-        try {
-          const data = await api("/scenarios");
-          scenariosCache = Array.isArray(data) ? data : Object.values(data || {});
-        } catch {
-          scenariosCache = [];
-        }
+  async function openSimulator(preselectActor) {
+    ++detailRequest;
+    const tasks = [loadActors()];
+    if (!scenariosCache.length) {
+      tasks.push(
+        api("/scenarios")
+          .then((data) => {
+            scenariosCache = Array.isArray(data) ? data : Object.values(data || {});
+          })
+          .catch(() => {
+            scenariosCache = [];
+          })
+      );
+    }
+    await Promise.all(tasks);
+    simBuilt = false;
+    buildSimPanel();
+    const sel = el("apisec-sim-actor");
+    if (sel && preselectActor) {
+      const upper = preselectActor.toUpperCase();
+      if (![...sel.options].some((o) => o.value === upper)) {
+        const opt = add(sel, "option", upper);
+        opt.value = upper;
       }
-      buildSimPanel();
-      setMode("sim");
-    });
+      sel.value = upper;
+    }
+    setMode("sim");
+  }
+
+  if (simBtn) {
+    simBtn.addEventListener("click", () => openSimulator(null));
   }
 
   if (checkBtn) {
@@ -671,8 +848,11 @@ function init() {
       if (views) views.hidden = false;
       apiTab.hidden = false;
       if (summaryEl) summaryEl.textContent = formatSummary(data);
-      if (new URL(location.href).searchParams.get("view") === "api") {
+      const params = new URL(location.href).searchParams;
+      if (params.get("view") === "api") {
         showApiView();
+        const simActor = params.get("sim_actor");
+        if (simActor) openSimulator(simActor);
       }
     })
     .catch(() => {
