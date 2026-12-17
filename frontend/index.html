@@ -5,6 +5,7 @@
   <title>ThreatSeal · Investigation desk</title>
   <link rel="stylesheet" href="/style.css" />
   <link rel="stylesheet" href="/phishing.css" />
+  <link rel="stylesheet" href="/api-sec.css" />
   <header>
     <svg
       width="32"
@@ -20,6 +21,7 @@
   <nav id="views" aria-label="Investigation views" hidden>
     <button id="cases-tab" type="button" aria-pressed="true">Cases</button>
     <button id="email-tab" type="button" aria-pressed="false">Email threats</button>
+    <button id="api-tab" type="button" aria-pressed="false" hidden>API security</button>
   </nav>
   <main id="case-view">
     <div id="summary" role="status">Opening snapshot…</div>
@@ -46,14 +48,23 @@
       <h1>Email threats</h1>
       <button id="email-live-btn" type="button" aria-pressed="false">Live email check</button>
     </div>
+    <div id="email-overview" class="email-overview" aria-label="Email threat summary"></div>
     <div class="email-layout">
       <div class="email-panel">
         <h2>Review queue</h2>
-        <label for="email-source">Source</label>
-        <select id="email-source">
-          <option value="all">All</option><option value="cert">CERT</option>
-          <option value="synthetic">Synthetic</option>
-        </select>
+        <div class="email-filters">
+          <label for="email-source">Source</label>
+          <select id="email-source">
+            <option value="all">All</option><option value="cert">CERT</option>
+            <option value="synthetic">Synthetic</option>
+          </select>
+          <label for="email-kind">Type</label>
+          <select id="email-kind">
+            <option value="all">All types</option>
+            <option value="suspicious">Suspicious emails</option>
+            <option value="impersonation">Impersonation</option>
+          </select>
+        </div>
         <p id="email-status" role="status"></p>
         <div id="email-flags"></div>
       </div>
@@ -73,6 +84,39 @@
       </div>
     </div>
   </main>
+  <main id="api-sec-view" hidden>
+    <div class="apisec-header">
+      <div>
+        <h1>API security</h1>
+        <p id="apisec-summary" role="status"></p>
+      </div>
+      <div class="apisec-actions">
+        <button id="apisec-sim-btn" type="button" aria-pressed="false">Simulate traffic</button>
+        <button id="apisec-check-btn" type="button" aria-pressed="false">Check HTTP / hash</button>
+        <button id="apisec-clear-btn" type="button">Clear simulated</button>
+      </div>
+    </div>
+    <div class="apisec-layout">
+      <div class="apisec-panel">
+        <h2>Alert queue</h2>
+        <label for="apisec-verdict">Verdict</label>
+        <select id="apisec-verdict">
+          <option value="all">All</option>
+          <option value="high">High</option>
+          <option value="medium">Medium</option>
+          <option value="low">Low</option>
+        </select>
+        <p id="apisec-status" role="status"></p>
+        <div id="apisec-alerts"></div>
+      </div>
+      <div class="apisec-panel">
+        <section id="apisec-inspection" aria-label="API alert details" aria-live="polite"></section>
+        <section id="apisec-sim-panel" aria-label="Request simulator" hidden></section>
+        <section id="apisec-check-panel" aria-label="Static HTTP and hash checker" hidden></section>
+      </div>
+    </div>
+  </main>
   <script type="module" src="/app.js"></script>
   <script type="module" src="/phishing.js"></script>
+  <script type="module" src="/api-sec.js"></script>
 </html>
