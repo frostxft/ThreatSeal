@@ -334,12 +334,14 @@ def create_app(path=DB):
             ) from exc
         except OSError as exc:
             raise HTTPException(503, "Export log is unavailable") from exc
+        prev_checksum = json.loads(body).get("prev_export_sha256")
         return Response(
             body,
             media_type="application/json",
             headers={
                 "Content-Disposition": f'attachment; filename="case-{day}.json"',
                 "X-Checksum-SHA256": checksum,
+                "X-Prev-Checksum-SHA256": prev_checksum or "genesis",
                 "Cache-Control": "no-store",
             },
         )

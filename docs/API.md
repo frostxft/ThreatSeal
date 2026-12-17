@@ -10,7 +10,7 @@ Run `uv run uvicorn backend.main:app --host 127.0.0.1 --port 8080` after precomp
 | `GET /v1/actors/{actor}/series` | `from`, `to` | Account ID and daily observations, with self and role reference bands. |
 | `GET /v1/graph/{actor}` | `from`, `to` | Account ID, nodes and edges for evidence linked to reasons in the requested window. |
 | `GET /v1/investigate/{actor}` | `day` | Findings, known dates, and source events. Includes linked records from other accounts and dates where available. |
-| `GET /v1/investigate/{actor}/export` | `day` | Downloadable investigation JSON with `X-Checksum-SHA256` over the response bytes. |
+| `GET /v1/investigate/{actor}/export` | `day` | Downloadable investigation JSON with `X-Checksum-SHA256` and `X-Prev-Checksum-SHA256` (`genesis` for the first export) over the response bytes. |
 | `GET /v1/suspects` | `q` optional account substring | Compatibility queue for the existing static frontend. |
 
 Dates are ISO calendar dates in source time. Ranges are inclusive and span at most 60 days. Invalid dates, ranges, stages and limits return 422. Unknown scored accounts and unavailable days return 404. Detail, graph and series return 503 when precomputed scores are unavailable. An uninitialized queue returns an empty array.

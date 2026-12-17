@@ -78,9 +78,12 @@ k,01/02/2010 00:05:00,B,P,https://other.org/?PRIVATE
             url = "/v1/investigate/A/export?day=2010-01-02"
             result = client.get(url)
             digest = result.headers["X-Checksum-SHA256"]
+            self.assertEqual(result.headers["X-Prev-Checksum-SHA256"], "genesis")
             first = result.json()
             self.assertIsNone(first.pop("prev_export_sha256"))
-            second = client.get(url).json()
+            second_resp = client.get(url)
+            self.assertEqual(second_resp.headers["X-Prev-Checksum-SHA256"], digest)
+            second = second_resp.json()
             self.assertEqual(second.pop("prev_export_sha256"), digest)
             self.assertEqual(first, second)
             self.assertEqual(hashlib.sha256(result.content).hexdigest(), digest)

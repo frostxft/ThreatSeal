@@ -109,9 +109,15 @@ async function openCase(actor, day) {
         link.download = actor + "-" + day + ".json";
         link.click();
         setTimeout(() => URL.revokeObjectURL(url), 30000);
+        const prev = response.headers.get("X-Prev-Checksum-SHA256");
+        const chainNote =
+          prev && prev !== "genesis"
+            ? " (chained from " + prev.slice(0, 12) + "…)"
+            : " (chain genesis)";
         receipt.textContent =
-          "Save this SHA-256 separately to check the file later. " +
-          response.headers.get("X-Checksum-SHA256");
+          "Save this SHA-256 separately to check the file later: " +
+          response.headers.get("X-Checksum-SHA256") +
+          chainNote;
       } catch {
         receipt.textContent = "Export failed. Please try again.";
       }
