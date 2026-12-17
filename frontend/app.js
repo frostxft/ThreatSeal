@@ -85,7 +85,8 @@ async function openCase(actor, day) {
       el(
         "p",
         data.score +
-          " / 100 review points · Activity linked to this account requires human review.",
+          (data.ranking_method ? " baseline points" : " / 100 review points") +
+          " · Activity linked to this account requires human review.",
       ),
     );
     const reasons = el("div"),
@@ -132,11 +133,11 @@ async function openCase(actor, day) {
         el("b", r.title),
         el(
           "small",
-          r.points === 40
+          r.explanation ?? (r.points === 40
             ? "Same workstation within 10 minutes of connection."
             : r.points === 45
               ? "At least one attachment addressed outside dtaa.com."
-              : "Timing alone cannot confirm a shared file.",
+              : "Timing alone cannot confirm a shared file."),
         ),
       );
       b.onclick = () =>

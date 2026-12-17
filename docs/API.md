@@ -1,0 +1,78 @@
+# ThreatSeal investigation API · v1
+
+Run `uv run uvicorn backend.main:app --host 127.0.0.1 --port 8080` after precomputing the v2 features and scores. The default snapshot is `.data/cert-v2.sqlite`. Keep `.data/context.sqlite` beside it to resolve evidence involving accounts outside the ranked cohort. OpenAPI is available at `/docs`.
+
+| Endpoint | Parameters | Response |
+| --- | --- | --- |
+| `GET /v1/summary` | None | Dataset, cohort counts, source coverage, policy version, date range, and held-out self-baseline metrics when the local benchmark report is present. |
+| `GET /v1/cases` | `q` optional account substring, `stage` optional S0–S4, `limit` default 50 and range 1–300 | Array of campaign summaries in rank order. Apply filters before the limit. |
+| `GET /v1/cases/{actor}` | Account ID | Campaign summary plus `timeline` and `ldap`. |
+| `GET /v1/actors/{actor}/series` | `from`, `to` | Account ID and daily observations, with self and role reference bands. |
+| `GET /v1/graph/{actor}` | `from`, `to` | Account ID, nodes and edges for evidence linked to reasons in the requested window. |
+| `GET /v1/investigate/{actor}` | `day` | Findings, known dates, and source events. Includes linked records from other accounts and dates where available. |
+| `GET /v1/investigate/{actor}/export` | `day` | Downloadable investigation JSON with `X-Checksum-SHA256` over the response bytes. |
+| `GET /v1/suspects` | `q` optional account substring | Compatibility queue for the existing static frontend. |
+
+Dates are ISO calendar dates in source time. Ranges are inclusive and span at most 60 days. Invalid dates, ranges, stages and limits return 422. Unknown scored accounts and unavailable days return 404. Detail, graph and series return 503 when precomputed scores are unavailable. An uninitialized queue returns an empty array.
+
+## Campaign summary
+
+```json
+{
+  "actor": "MCF0600",
+  "role": "ProductionLineWorker",
+  "dept": "3 - Assembly",
+  "score": 43.0,
+  "ranking_method": "peak_self_baseline",
+  "peak_day": "2010-09-20",
+  "window": {"from": "2010-08-01", "to": "2010-09-29"},
+  "stages": ["S1", "S2", "S3", "S4"],
+  "campaign_score": 1199.658,
+  "top_reason": "After-hours USB connection",
+  "departure": true,
+  "departure_window": true,
+  "model_agreement": 0.9999
+}
+```
+
+`score` is the highest daily self-baseline score over the loaded history. Scores are unbounded by 100. Account ID breaks ties. `campaign_score` selects an evidence window containing the peak day. It can include retrospective HR weighting. `departure` means later LDAP snapshots omit the account. `departure_window` indicates that the peak day falls within the policy's estimated pre-departure window. `model_agreement` is the Isolation Forest training percentile at the peak day on a 0–1 scale. The campaign score, LDAP and model percentile leave the ranking score unchanged.
+
+`timeline` contains `day`, stage `score`, `self_score`, `stages`, `departure_window` and `reasons` per observed day. `ldap` contains the latest available directory entry and first and last observed months. A reason carries `key`, `stage`, `title`, `contribution`, `explanation` and `refs`. Each ref is `[source,id]`. `points` aliases `contribution` for compatibility. Fetch the day investigation to resolve refs. Account attribution comes from the source record.
+
+## Series and graph
+
+The following abbreviated series response shows one of the returned features. Reference bands are descriptive median ± robust scale with the lower bound floored at zero. `null` indicates insufficient history. Dates with no recorded activity are omitted.
+
+```json
+{
+  "actor": "RKD0604",
+  "days": [{
+    "day": "2010-07-13",
+    "history_days": 41,
+    "features": {
+      "after_usb": {
+        "value": 1,
+        "own": {"median": 0, "scale": 1, "lower": 0, "upper": 1, "z": 1},
+        "peer": {"median": 0, "scale": 1, "lower": 0, "upper": 1, "z": 1},
+        "novel": false
+      }
+    }
+  }]
+}
+```
+
+An abbreviated graph response shows a logged connection between an account and workstation. Nodes use namespaced IDs and edges group observations by relation. File and device records extend the workstation branch. Web and mail domains are attached to the observed web or email events. Context email may have a recipient count with no domains. Interpret edges as recorded activity. The graph does not infer that a file reached a domain.
+
+```json
+{
+  "actor": "RKD0604",
+  "nodes": [
+    {"id": "actor:RKD0604", "type": "actor", "label": "RKD0604"},
+    {"id": "pc:PC-9379", "type": "pc", "label": "PC-9379", "usual_account": "RKD0604"}
+  ],
+  "edges": [{
+    "from": "actor:RKD0604", "to": "pc:PC-9379", "relation": "recorded_on",
+    "observations": [{"ts": "2010-07-13T20:04:04", "ref": ["logon", "{O0O5-K8PS89TF-2737TESN}"]}]
+  }]
+}
+```

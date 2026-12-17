@@ -4,19 +4,29 @@ import sqlite3
 from contextlib import asynccontextmanager, closing
 from datetime import date, timedelta
 
-from fastapi import FastAPI, HTTPException, Response
+from fastapi import FastAPI, HTTPException, Query, Response
 from fastapi.staticfiles import StaticFiles
 
+from . import cases as investigation
 from .detector import index
 from .importer import DB, ROOT
 
 
 def create_app(path=DB):
+    path = path.resolve()
+    context_path = path.with_name("context.sqlite")
+
     @asynccontextmanager
     async def lifespan(app):
+        app.state.ranking = {}
+        app.state.scored = False
         if path.exists():
             with closing(connect()) as c:
-                app.state.cases = index(c)
+                app.state.scored = investigation.table_exists(c, "scores")
+                app.state.ranking = (
+                    investigation.ranked_cases(c) if app.state.scored else {}
+                )
+                app.state.cases = {} if app.state.scored else index(c)
                 app.state.summary = json.loads(
                     c.execute("select data from manifest").fetchone()[0]
                 )
@@ -27,6 +37,27 @@ def create_app(path=DB):
                         ).fetchone()
                     )
                 )
+                if app.state.scored:
+                    manifest = app.state.summary
+                    manifest["dataset"] = manifest["release"]
+                    manifest["policy_version"] = manifest["version"]
+                    manifest["coverage"] = sorted(manifest.get("rejected", {}))
+                    manifest["metrics"] = None
+                    results = path.with_name("v2-results.json")
+                    if results.exists():
+                        report = json.loads(results.read_text())
+                        test = report["test"]["self_z"]
+                        manifest["metrics"] = {
+                            "method": "self_z",
+                            "period": "held_out",
+                            "day_roc_auc": test["ROC"],
+                            "account_precision_at_10": test["P10"],
+                            "scenario_recall_at_20": [
+                                test["S1"],
+                                test["S2"],
+                                test["S3"],
+                            ],
+                        }
         else:
             app.state.cases = {}
             app.state.summary = {}
@@ -35,6 +66,8 @@ def create_app(path=DB):
     def connect():
         c = sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True)
         c.row_factory = sqlite3.Row
+        if context_path.exists():
+            c.execute("attach ? as aux", (context_path.as_uri() + "?mode=ro",))
         return c
 
     app = FastAPI(lifespan=lifespan)
@@ -43,8 +76,94 @@ def create_app(path=DB):
     def summary():
         return app.state.summary
 
+    def known_actor(c, actor):
+        actor = actor.upper()
+        if not c.execute(
+            "select 1 from scores where actor=? limit 1", (actor,)
+        ).fetchone():
+            raise HTTPException(404, "Account outside the scored cohort")
+        return actor
+
+    @app.get("/v1/cases")
+    def cases(
+        q: str = "",
+        stage: investigation.Stage | None = None,
+        limit: int = Query(50, ge=1, le=300),
+    ):
+        match = q.strip().casefold()
+        return [
+            case
+            for case in app.state.ranking.values()
+            if match in case["actor"].casefold()
+            and (stage is None or stage in case["stages"])
+        ][:limit]
+
+    @app.get("/v1/cases/{actor}")
+    def campaign(actor: str):
+        if not app.state.scored:
+            raise HTTPException(503, "Precompute v2 features and scores")
+        with closing(connect()) as c:
+            actor = known_actor(c, actor)
+            case = app.state.ranking.get(actor)
+            if case is None:
+                raise HTTPException(404, "No ranked campaign for this account")
+            window = case["window"]
+            rows = investigation.score_range(c, actor, window["from"], window["to"])
+            timeline = [
+                {
+                    "day": r["day"],
+                    "score": r["score"],
+                    "self_score": r["self_z"],
+                    "stages": json.loads(r["stages"]),
+                    "reasons": investigation.day_reasons(r),
+                    "departure_window": bool(r["hr"]),
+                }
+                for r in rows
+            ]
+            ldap = c.execute("select * from users where actor=?", (actor,)).fetchone()
+            return {**case, "timeline": timeline, "ldap": dict(ldap) if ldap else None}
+
+    @app.get("/v1/actors/{actor}/series")
+    def actor_series(
+        actor: str, start: investigation.FromDate, end: investigation.ToDate
+    ):
+        investigation.validate_period(start, end)
+        if not app.state.scored:
+            raise HTTPException(503, "Precompute v2 features and scores")
+        with closing(connect()) as c:
+            actor = known_actor(c, actor)
+            return {"actor": actor, "days": investigation.series(c, actor, start, end)}
+
+    @app.get("/v1/graph/{actor}")
+    def actor_graph(
+        actor: str, start: investigation.FromDate, end: investigation.ToDate
+    ):
+        investigation.validate_period(start, end)
+        if not app.state.scored:
+            raise HTTPException(503, "Precompute v2 features and scores")
+        with closing(connect()) as c:
+            actor = known_actor(c, actor)
+            reasons = [
+                reason
+                for row in investigation.score_range(c, actor, start, end)
+                for reason in investigation.day_reasons(row)
+            ]
+            return {"actor": actor, **investigation.graph(c, reasons)}
+
     @app.get("/v1/suspects")
     def suspects(q: str = ""):
+        if app.state.scored:
+            return [
+                {
+                    "actor": case["actor"],
+                    "day": case["peak_day"],
+                    "score": case["score"],
+                    "signals": len(case["stages"]),
+                    "reason": case["top_reason"] or "Unusual activity",
+                }
+                for case in app.state.ranking.values()
+                if q.casefold() in case["actor"].casefold()
+            ]
         result = []
         for actor, days in sorted(app.state.cases.items()):
             if not days or q.lower() not in actor.lower():
@@ -65,11 +184,36 @@ def create_app(path=DB):
 
     @app.get("/v1/investigate/{actor}")
     def investigate(actor: str, day: date):
-        days = app.state.cases.get(actor, {})
-        case = days.get(day.isoformat())
-        if not case:
-            raise HTTPException(404, "No finding for this account and day")
+        actor = actor.upper()
         with closing(connect()) as c:
+            if app.state.scored:
+                actor = known_actor(c, actor)
+                score = c.execute(
+                    "select * from scores where actor=? and day=?", (actor, str(day))
+                ).fetchone()
+                if score is None:
+                    raise HTTPException(404, "No activity for this account and day")
+                case = {
+                    "day": str(day),
+                    "score": score["self_z"],
+                    "stage_score": score["score"],
+                    "ranking_method": "peak_self_baseline",
+                    "reasons": investigation.day_reasons(score),
+                }
+                days = [
+                    r[0]
+                    for r in c.execute(
+                        """select day from scores where actor=?
+                       and (day=? or self_z>0 or score>0) order by day desc""",
+                        (actor, str(day)),
+                    )
+                ]
+            else:
+                stored = app.state.cases.get(actor, {})
+                case = stored.get(day.isoformat())
+                if not case:
+                    raise HTTPException(404, "No finding for this account and day")
+                days = sorted(stored, reverse=True)
             rows = c.execute(
                 "select * from events where actor=? and ts>=? and ts<? order by ts,source,id",
                 (
@@ -78,11 +222,17 @@ def create_app(path=DB):
                     str(day + timedelta(days=1)),
                 ),
             )
+            events = {(r["source"], r["id"]): dict(r) for r in rows}
+            if app.state.scored:
+                events.update(investigation.evidence_events(c, case["reasons"]))
             return dict(
                 actor=actor,
-                days=sorted(days, reverse=True),
+                days=days,
                 **case,
-                events=[dict(r) for r in rows],
+                events=sorted(
+                    events.values(),
+                    key=lambda row: (row["ts"], row["source"], row["id"]),
+                ),
             )
 
     @app.get("/v1/investigate/{actor}/export")
