@@ -125,18 +125,89 @@
   overflow: auto;
 }
 #email-flags button {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: .3rem;
   text-align: left;
   width: 100%;
-  margin-bottom: .4rem;
+  margin-bottom: .45rem;
+}
+#email-flags button strong {
+  float: none;
+  display: block;
+  font-size: .95rem;
+}
+.email-pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .3rem;
+  margin: .15rem 0;
 }
 .email-pill {
   display: inline-block;
   border-radius: 999px;
-  padding: .1rem .5rem;
-  margin-left: .35rem;
+  padding: .12rem .5rem;
+  font-size: .78rem;
+  font-weight: 600;
   background: #e5eeee;
   color: #193239;
+}
+.email-meta-grid {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: .3rem .75rem;
+  background: #f8fafa;
+  border: 1px solid #d5dfdf;
+  border-radius: 6px;
+  padding: .6rem .8rem;
+  margin: .65rem 0;
+  font-size: .88rem;
+}
+.email-meta-grid dt { font-weight: 600; color: #3a4b50; }
+.email-meta-grid dd { margin: 0; overflow-wrap: anywhere; }
+.email-meta-warn { color: #9b1c1c; font-weight: 600; }
+.email-auth-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .35rem;
+  margin: .45rem 0;
+  font-size: .85rem;
+}
+.email-pill.auth-pass { background: #dcfce7; color: #166534; }
+.email-pill.auth-fail { background: #fee2e2; color: #991b1b; }
+.email-pill.auth-none { background: #edf2f4; color: #4b5c61; }
+.email-reason-list {
+  list-style: none;
+  padding: 0;
+  margin: .6rem 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: .45rem;
+}
+.email-reason-list li {
+  border: 1px solid #d5dfdf;
+  border-left: 4px solid #64748b;
+  border-radius: 6px;
+  padding: .5rem .7rem;
+  background: #fff;
+}
+.email-reason-list li.sev-high { border-left-color: #dc2626; }
+.email-reason-list li.sev-medium { border-left-color: #d97706; }
+.email-reason-list li strong {
+  float: none;
+  display: flex;
+  justify-content: space-between;
+  gap: .5rem;
+  font-size: .92rem;
+  color: #122338;
+}
+.email-reason-list li small {
+  display: block;
+  color: #3f5056;
+  margin-top: .15rem;
+  font-size: .86rem;
 }
 .email-pill.high { background: #f9d9d4; color: #6d2118; }
 .email-pill.medium { background: #f8ebc5; color: #503900; }

@@ -89,8 +89,8 @@
     "expected_verdict": "medium",
     "payload": {
       "from_addr": "notice@fixture.invalid",
-      "subject": "Regression markers",
-      "body": "urgent; verify credentials"
+      "subject": "Action needed: confirm your DTAA account access",
+      "body": "Hello,\n\nThis is an urgent notice regarding your company login. Please verify credentials before the end of the day to avoid temporary lockout during the system update.\n\n[Synthetic demo fixture]"
     }
   },
   {
@@ -129,6 +129,8 @@
       "from_addr": "notice@dtaa-corp.com",
       "display_name": "IT Support",
       "reply_to": "fixture@gmail.com",
+      "subject": "Mandatory VPN security patch — install today",
+      "body": "Hi team,\n\nPlease mount the attached fixture.iso image and run the updated DTAA VPN installer before leaving work today. Reply directly to this email if you run into any issues.\n\n— IT Support Desk\n\n[Synthetic demo fixture]",
       "attachments": [
         "fixture.iso"
       ],

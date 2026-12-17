@@ -89,44 +89,173 @@ function openLiveCheck() {
 }
 
 function pill(parent, item) {
-  add(parent, "span", item.verdict + " · " + item.score, "email-pill " + item.verdict);
-  if (hasImp(item)) add(parent, "span", "Impersonation", "email-pill kind-imp");
-  if (hasSus(item)) add(parent, "span", "Suspicious", "email-pill kind-sus");
-  if (item.duplicate_count > 1) add(parent, "span", "×" + item.duplicate_count, "email-pill");
-  if (item.synthetic) add(parent, "span", "Synthetic", "email-pill");
+  const row = add(parent, "div", "", "email-pill-row");
+  const vLabel = item.verdict === "high" ? "High risk" : item.verdict === "medium" ? "Medium risk" : "Low risk";
+  add(row, "span", vLabel + " · " + item.score, "email-pill " + item.verdict);
+  if (hasImp(item)) add(row, "span", "Impersonation", "email-pill kind-imp");
+  if (hasSus(item)) add(row, "span", "Suspicious", "email-pill kind-sus");
+  if (item.duplicate_count > 1) add(row, "span", "×" + item.duplicate_count, "email-pill");
+  if (item.synthetic) add(row, "span", "Synthetic", "email-pill");
+}
+
+function plainEmailReason(r) {
+  const ev = r.evidence || {};
+  switch (r.code) {
+    case "sender_lookalike":
+      return {
+        title: "Fake lookalike domain",
+        detail: ev.host ? `Sent from “${ev.host}”, which mimics a real company domain.` : r.explanation,
+      };
+    case "recipient_lookalike":
+      return { title: "Lookalike recipient domain", detail: r.explanation };
+    case "brand_external":
+      return {
+        title: "Pretending to be an internal team",
+        detail: `Uses “${Array.isArray(ev) ? ev.join(", ") : "a company name"}” as the display name, but came from an outside address.`,
+      };
+    case "vip_external":
+      return {
+        title: "Pretending to be a manager or executive",
+        detail: `Uses ${ev.display_name || "a company leader"}’s name, but came from an outside address (${ev.sender_domain || "external"}).`,
+      };
+    case "multiple_from":
+      return { title: "Multiple sender addresses", detail: "This email includes more than one From header — a common spoofing trick." };
+    case "reply_mismatch":
+      return {
+        title: "Replies go to a different domain",
+        detail: ev.reply_to ? `Hitting Reply sends your answer to ${ev.reply_to} instead of ${ev.from}.` : r.explanation,
+      };
+    case "reply_suspicious":
+      return {
+        title: "Replies redirected to personal webmail",
+        detail: `Replies go to ${typeof ev === "string" ? ev : "an outside webmail/lookalike domain"} instead of the sender.`,
+      };
+    case "return_mismatch":
+      return { title: "Bounce address differs from sender", detail: "Return-Path doesn’t match From (sometimes normal for bulk mailers)." };
+    case "spf_fail":
+    case "dkim_fail":
+    case "dmarc_fail": {
+      const m = r.code.split("_")[0].toUpperCase();
+      return { title: `Failed ${m} security check`, detail: `The email’s header says ${m} failed (unverified header claim).` };
+    }
+    case "risky_file":
+      return {
+        title: "Risky attachment",
+        detail: `Includes ${Array.isArray(ev) ? ev.join(", ") : "a blocked file type"} (programs or macro files can carry malware).`,
+      };
+    case "masked_link":
+      return {
+        title: "Disguised link",
+        detail: ev.visible_text && ev.host ? `Shows “${ev.visible_text}” but actually sends you to ${ev.host}.` : r.explanation,
+      };
+    case "dangerous_link":
+      return { title: "Dangerous script or data link", detail: "Contains a link that tries to run script/data instead of opening a web page." };
+    case "link_lookalike":
+      return { title: "Link mimics a real website", detail: ev.host ? `Links to “${ev.host}”, which resembles a protected domain.` : r.explanation };
+    case "literal_link":
+      return { title: "Link uses a raw IP address", detail: ev.host ? `Points to ${ev.host} instead of a normal domain name.` : r.explanation };
+    case "short_link":
+      return { title: "Shortened link hides destination", detail: ev.host ? `Uses ${ev.host} so you can’t tell where it goes.` : r.explanation };
+    case "urgency":
+    case "credentials":
+    case "financial":
+      return {
+        title: r.code === "urgency" ? "Pressures you to act fast" : r.code === "credentials" ? "Asks for a password or login" : "Mentions a payment or bank change",
+        detail: Array.isArray(ev) ? `Matched phrases: ${ev.join(", ")}.` : r.explanation,
+      };
+    case "cross_account":
+      return { title: "Sent right after someone else used that PC", detail: r.explanation };
+    case "broad_mail":
+      return {
+        title: "Sent to many people at once",
+        detail: `${ev.recipients || "6+"} recipients${ev.external_domains?.length ? " including " + ev.external_domains.slice(0, 4).join(", ") : ""}.`,
+      };
+    case "domain_novel":
+      return {
+        title: "First-time outside email with attachment",
+        detail: `Sent after work hours to ${Array.isArray(ev) ? ev.join(", ") : "a new domain"} — never emailed before by this account.`,
+      };
+    case "self_external":
+      return { title: "Attachment sent to a personal-looking email", detail: `Outside recipient matches the sender’s name (${Array.isArray(ev) ? ev.join(", ") : ""}).` };
+    default:
+      return { title: r.code.replaceAll("_", " "), detail: r.explanation };
+  }
 }
 
 function show(item) {
   inspection.replaceChildren();
   add(inspection, "h2", item.subject || item.display_name || item.sender || "Email inspection");
   pill(inspection, item);
-  add(inspection, "p", [item.display_name, item.sender, item.ts?.replace("T", " ")].filter(Boolean).join(" · "));
-  if (item.summary || item.top_reason) {
-    const labels = [];
-    if (hasImp(item)) labels.push("Impersonation");
-    if (hasSus(item)) labels.push("Suspicious email");
-    const prefix = labels.length ? labels.join(" + ") + " — " : "";
-    add(inspection, "div", prefix + (item.summary || item.top_reason), "email-summary-box");
+
+  // Plain-English headline summary
+  const plainReasons = (item.reasons || []).map((r) => ({ ...r, ...plainEmailReason(r) }));
+  if (plainReasons.length) {
+    const topTitles = plainReasons.slice(0, 3).map((r) => r.title.toLowerCase());
+    const verdictIntro =
+      item.verdict === "high" ? "High risk:" : item.verdict === "medium" ? "Worth checking:" : "Low risk:";
+    const joined =
+      topTitles.length === 1
+        ? topTitles[0]
+        : topTitles.slice(0, -1).join(", ") + " and " + topTitles[topTitles.length - 1];
+    const extra = plainReasons.length > 3 ? ` (+${plainReasons.length - 3} more)` : "";
+    add(inspection, "div", `${verdictIntro} ${joined}${extra}.`, "email-summary-box");
+  } else {
+    add(inspection, "div", "Looks clean — no suspicious or impersonation signs matched.", "email-summary-box");
   }
-  const auth = item.auth_status === "not_present_in_source"
-    ? "CERT does not include SPF, DKIM or DMARC headers."
-    : item.auth_status === "header_claims_unverified"
-      ? "The message supplies authentication claims. They have not been independently verified."
-      : "No SPF, DKIM or DMARC claims were present.";
-  add(inspection, "p", auth);
-  if (item.recipients_preview.length) {
-    add(inspection, "p", "Recipients · " + item.recipients_preview.join(", "));
+
+  // At-a-glance email details
+  const hdr = item.headers || {};
+  const meta = [];
+  const fromStr = [item.display_name, item.sender].filter(Boolean).join(" <") + (item.display_name && item.sender ? ">" : "");
+  if (fromStr) meta.push(["From", fromStr, false]);
+  if (hdr.reply_to && hdr.reply_to !== item.sender) meta.push(["Replies go to", hdr.reply_to, true]);
+  if (hdr.return_path && hdr.return_path !== item.sender) meta.push(["Return-Path", hdr.return_path, false]);
+  if (item.ts) meta.push(["Time", item.ts.replace("T", " "), false]);
+  if (item.recipients_preview?.length) meta.push(["To / Domains", item.recipients_preview.join(", "), false]);
+  if (item.attachments?.length) meta.push(["Attachments", item.attachments.join(", "), true]);
+  if (meta.length) {
+    const dl = add(inspection, "dl", "", "email-meta-grid");
+    for (const [k, v, warn] of meta) {
+      add(dl, "dt", k);
+      add(dl, "dd", v, warn ? "email-meta-warn" : "");
+    }
   }
+
+  // Visual security-check strip
+  const authRow = add(inspection, "div", "", "email-auth-row");
+  add(authRow, "strong", "Security checks:");
+  if (item.auth_status === "not_present_in_source") {
+    add(authRow, "span", "Not included in CERT logs", "email-pill auth-none");
+  } else {
+    const authMap = hdr.auth || {};
+    for (const m of ["spf", "dkim", "dmarc"]) {
+      const val = authMap[m] || "not_present";
+      const cls = val === "pass" ? "auth-pass" : val === "fail" || val === "softfail" ? "auth-fail" : "auth-none";
+      const text = val === "not_present" ? `${m.toUpperCase()}: —` : `${m.toUpperCase()}: ${val.toUpperCase()}`;
+      add(authRow, "span", text, "email-pill " + cls);
+    }
+    if (item.auth_status === "header_claims_unverified") {
+      add(authRow, "small", "(from email header — unverified)");
+    }
+  }
+
   if (item.linked_case_url?.startsWith("/?actor=")) {
-    const link = add(inspection, "a", "Open linked investigation", "email-case-link");
+    const link = add(inspection, "a", "Open linked investigation →", "email-case-link");
     link.href = item.linked_case_url;
   }
-  if (item.reasons.length) {
-    const reasons = add(inspection, "ul", "");
-    for (const reason of item.reasons) add(reasons, "li", reason.explanation + " (+" + reason.points + ")");
-  } else {
-    add(inspection, "p", "No configured signals matched this message.");
+
+  if (plainReasons.length) {
+    add(inspection, "h3", "Why it was flagged (" + plainReasons.length + ")");
+    const list = add(inspection, "ul", "", "email-reason-list");
+    for (const r of plainReasons) {
+      const li = add(list, "li", "", "sev-" + (r.severity || "low"));
+      const head = add(li, "strong", "");
+      add(head, "span", r.title);
+      add(head, "span", "+" + r.points);
+      add(li, "small", r.detail);
+    }
   }
+
   if (item.body_preview) {
     add(inspection, "h3", "Message body (read-only text)");
     add(inspection, "pre", item.body_preview, "email-body-box");
@@ -227,17 +356,42 @@ form.addEventListener("submit", async (event) => {
   }
 });
 
+function sampleToEml(sample) {
+  if (sample.raw_eml) return sample.raw_eml;
+  const p = sample.payload || {};
+  const lines = [];
+  const from = p.display_name ? `${p.display_name} <${p.from_addr}>` : p.from_addr;
+  if (from) lines.push(`From: ${from}`);
+  if (p.reply_to) lines.push(`Reply-To: ${p.reply_to}`);
+  if (p.return_path) lines.push(`Return-Path: ${p.return_path}`);
+  if (p.auth_results && typeof p.auth_results === "object") {
+    const claims = Object.entries(p.auth_results).map(([k, v]) => `${k}=${v}`).join("; ");
+    if (claims) lines.push(`Authentication-Results: fixture.invalid; ${claims}`);
+  } else if (typeof p.auth_results === "string") {
+    lines.push(`Authentication-Results: ${p.auth_results}`);
+  }
+  lines.push(`Subject: ${p.subject || sample.title || "Sample email"}`);
+  lines.push("");
+  lines.push(p.body || "[Synthetic demo fixture]");
+  return lines.join("\n");
+}
+
 try {
   const fixtures = await get("/samples");
-  for (const [id, title] of [
-    ["ceo", "CEO fraud"], ["lookalike", "Lookalike + SPF fail"], ["newsletter", "Benign newsletter"],
-  ]) {
+  const featured = [
+    ["combined", "IT Support spoof"],
+    ["ceo", "CEO fraud"],
+    ["lookalike", "Lookalike + SPF fail"],
+    ["credential", "Credential reset"],
+    ["newsletter", "Benign newsletter"],
+  ];
+  for (const [id, title] of featured) {
     const sample = fixtures.find((item) => item.id === id);
-    if (!sample?.raw_eml) continue;
+    if (!sample) continue;
     const button = add(el("email-loaders"), "button", title);
     button.type = "button";
     button.addEventListener("click", () => {
-      input.value = loadedSample = sample.raw_eml;
+      input.value = loadedSample = sampleToEml(sample);
       input.focus();
     });
   }
