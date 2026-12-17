@@ -42,7 +42,10 @@
     </div>
   </main>
   <main id="email-view" hidden>
-    <h1>Email threats</h1>
+    <div class="email-header">
+      <h1>Email threats</h1>
+      <button id="email-live-btn" type="button" aria-pressed="false">Live email check</button>
+    </div>
     <div class="email-layout">
       <div class="email-panel">
         <h2>Review queue</h2>
@@ -55,8 +58,10 @@
         <div id="email-flags"></div>
       </div>
       <div class="email-panel">
-        <section id="email-inspection" aria-label="Email details" aria-live="polite"></section>
-        <form id="email-form">
+        <section id="email-inspection" aria-label="Email details" aria-live="polite">
+          <p class="email-placeholder">Select an email from the queue to inspect, or click Live email check.</p>
+        </section>
+        <form id="email-form" hidden>
           <h2>Live email check</h2>
           <p>Paste a raw email or load a synthetic example. Links are shown as text.</p>
           <div id="email-loaders" class="email-actions"></div>

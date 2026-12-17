@@ -7,6 +7,28 @@
   background: #172d31;
   color: white;
 }
+.email-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.email-header h1 { margin: 0; }
+#email-live-btn[aria-pressed="true"],
+#email-flags button[aria-pressed="true"] {
+  background: #172d31;
+  color: #fff;
+  border-color: #172d31;
+}
+#email-flags button[aria-pressed="true"] strong,
+#email-flags button[aria-pressed="true"] b {
+  color: #fff;
+}
+#email-flags button[aria-pressed="true"] small {
+  color: #d6e2e4;
+}
+.email-placeholder { color: #526266; }
 .email-layout {
   display: grid;
   grid-template-columns: minmax(220px, 0.75fr) minmax(0, 1.25fr);

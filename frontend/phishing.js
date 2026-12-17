@@ -17,9 +17,29 @@ const inspection = el("email-inspection");
 const status = el("email-status");
 const input = el("raw-message");
 const form = el("email-form");
+const liveBtn = el("email-live-btn");
 let listRequest = 0;
 let detailRequest = 0;
 let loadedSample = null;
+let selectedId = null;
+
+function setSelected(id, live) {
+  selectedId = id;
+  liveBtn.setAttribute("aria-pressed", String(live));
+  for (const btn of el("email-flags").querySelectorAll("button")) {
+    btn.setAttribute("aria-pressed", String(!live && btn.dataset.id === id));
+  }
+}
+
+function openLiveCheck() {
+  ++detailRequest;
+  setSelected(null, true);
+  form.hidden = false;
+  inspection.hidden = true;
+  inspection.replaceChildren();
+  el("live-status").textContent = "";
+  input.focus();
+}
 
 function pill(parent, item) {
   add(parent, "span", item.verdict + " · " + item.score, "email-pill " + item.verdict);
@@ -55,11 +75,18 @@ function show(item) {
 
 async function openFlag(item) {
   const request = ++detailRequest;
+  setSelected(item.id, false);
+  form.hidden = true;
+  inspection.hidden = false;
+  inspection.textContent = "Loading email details…";
   try {
     const result = await get("/" + encodeURIComponent(item.id));
     if (request === detailRequest) show(result);
   } catch (error) {
-    if (request === detailRequest) status.textContent = error.message;
+    if (request === detailRequest) {
+      inspection.textContent = error.message;
+      status.textContent = error.message;
+    }
   }
 }
 
@@ -75,6 +102,8 @@ async function refresh() {
     for (const item of items) {
       const row = add(queue, "button", "");
       row.type = "button";
+      row.dataset.id = item.id;
+      row.setAttribute("aria-pressed", String(item.id === selectedId));
       add(row, "strong", item.subject || item.display_name || item.sender || item.id);
       pill(row, item);
       add(row, "small", item.top_reason || "No configured signals");
@@ -110,7 +139,10 @@ form.addEventListener("submit", async (event) => {
     const item = await get("/analyze", {
       method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({raw_eml: raw}),
     });
-    if (request === detailRequest) show({...item, synthetic: isFixture});
+    if (request === detailRequest) {
+      inspection.hidden = false;
+      show({...item, synthetic: isFixture});
+    }
     liveStatus.textContent = "Check complete";
   } catch (error) {
     liveStatus.textContent = error.message;
@@ -136,6 +168,7 @@ try {
   el("views").hidden = false;
   el("cases-tab").addEventListener("click", () => switchView(false));
   el("email-tab").addEventListener("click", () => switchView(true));
+  liveBtn.addEventListener("click", openLiveCheck);
   el("email-source").addEventListener("change", refresh);
   const initialEmail = new URL(location.href).searchParams.get("view") === "email";
   if (initialEmail) switchView(true);
