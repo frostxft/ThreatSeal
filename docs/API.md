@@ -128,3 +128,14 @@ Abbreviated CERT result:
 ```
 
 The source cert indicates an observed row from the synthetic CERT research dataset. The synthetic flag identifies the separately authored regression fixtures. Header claims supplied to the analyzer use header_claims_unverified when present and not_present otherwise. CERT has no authentication headers. Scores prioritize review and are capped at 100, with raw_score retained for sorting. URLs are parsed without network requests. Full inspection returns attachment filenames and URL evidence, while omitting raw message bodies.
+
+## Audit verification
+
+- GET /v1/exports/verify accepts an optional expected_head SHA-256. It returns ok, count, head, expected_head_match, error, and the ten most recent records, newest first. No log is a valid empty chain. Legacy entries have no recorded actor, case day or time.
+- POST /v1/exports/verify-file accepts case_json as exact UTF-8 file text (up to 10 MiB), plus an optional expected_head. It returns ok, sha256, prev_export_sha256, in_chain, head, and error. Whitespace is included in the digest. Both verifiers are read-only. Save the latest digest separately to detect truncation or replacement.
+
+Example request body:
+
+```json
+{"case_json":"<exact exported JSON contents>","expected_head":null}
+```

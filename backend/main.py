@@ -3,12 +3,12 @@ import sqlite3
 from contextlib import asynccontextmanager, closing
 from datetime import date, timedelta
 
-from fastapi import FastAPI, HTTPException, Query, Response
+from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.staticfiles import StaticFiles
 
 from . import cases as investigation
 from .detector import index
-from .exports import ChainError, append_export
+from .exports import ChainError, append_export, digest, read_chain, verify_bytes
 from .importer import DB, ROOT
 from .phishing.router import make_router
 from .policy import POLICY
@@ -290,6 +290,86 @@ def create_app(path=DB):
                 "Cache-Control": "no-store",
             },
         )
+
+    @app.get("/v1/exports/verify")
+    def verify_exports(
+        expected_head: str | None = Query(None, pattern=r"^[a-fA-F0-9]{64}$"),
+    ):
+        try:
+            chain = read_chain(path.with_name("exports.log"))
+        except (ChainError, OSError) as exc:
+            return {
+                "ok": False,
+                "count": 0,
+                "head": None,
+                "expected_head_match": None,
+                "error": str(exc),
+                "recent": [],
+            }
+        head = chain[-1]["export_sha256"] if chain else None
+        match = None if expected_head is None else head == expected_head.lower()
+        return {
+            "ok": match is not False,
+            "count": len(chain),
+            "head": head,
+            "expected_head_match": match,
+            "error": None
+            if match is not False
+            else "Export log head differs from the saved checksum",
+            "recent": chain[-10:][::-1],
+        }
+
+    @app.post("/v1/exports/verify-file")
+    async def verify_file(request: Request):
+        from starlette.concurrency import run_in_threadpool
+
+        limit = 10 * 1024 * 1024
+        payload = bytearray()
+        async for chunk in request.stream():
+            # JSON escapes can expand the exact input file by up to six times.
+            if len(payload) + len(chunk) > 6 * limit + 1024:
+                raise HTTPException(413, "Export exceeds 10 MiB")
+            payload.extend(chunk)
+        try:
+            body = json.loads(payload)
+            exact = body["case_json"].encode("utf-8")
+            expected = body.get("expected_head")
+            if expected is not None and (
+                not isinstance(expected, str)
+                or len(expected) != 64
+                or any(ch not in "0123456789abcdefABCDEF" for ch in expected)
+            ):
+                raise ValueError
+        except (AttributeError, KeyError, TypeError, ValueError) as exc:
+            raise HTTPException(
+                422,
+                "Supply case_json as exact UTF-8 text and an optional SHA-256 expected_head",
+            ) from exc
+        if len(exact) > limit:
+            raise HTTPException(413, "Export exceeds 10 MiB")
+
+        def check():
+            result = {
+                "ok": False,
+                "sha256": digest(exact),
+                "prev_export_sha256": None,
+                "in_chain": False,
+                "head": None,
+                "error": None,
+            }
+            try:
+                chain = read_chain(path.with_name("exports.log"))
+                result["head"] = chain[-1]["export_sha256"] if chain else None
+                _, predecessor = verify_bytes(exact, chain)
+                result.update(in_chain=True, prev_export_sha256=predecessor)
+                if expected and result["head"] != expected.lower():
+                    raise ChainError("Export log head differs from the saved checksum")
+                result["ok"] = True
+            except (OSError, ValueError) as exc:
+                result["error"] = str(exc)
+            return result
+
+        return await run_in_threadpool(check)
 
     app.mount("/", StaticFiles(directory=ROOT / "frontend", html=True, check_dir=False))
     return app
