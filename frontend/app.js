@@ -48,7 +48,7 @@ function eventRow(e, hit) {
     el(hit ? "mark" : "b", e.summary ?? e.detail),
     el("small", e.ts.replace("T", " ") + " · " + e.pc),
     el("small", [e.display_name, e.actor, e.source].filter(Boolean).join(" · ")),
-    el("code", e.id),
+    el("code", "Ref: " + e.id),
   );
   return row;
 }
@@ -60,7 +60,9 @@ async function openCase(actor, day) {
   list();
   queue.scrollTop = scroll;
   detail.textContent = "Loading records…";
-  const query = new URLSearchParams({ actor, day });
+  const query = new URLSearchParams(location.search);
+  query.set("actor", actor);
+  query.set("day", day);
   history.replaceState(null, "", "?" + query);
   const path = "investigate/" + encodeURIComponent(actor);
   try {
@@ -122,11 +124,12 @@ async function openCase(actor, day) {
       el(
         "p",
         data.score === 0 && data.stage_score > 0
-          ? "Stage score: " + Number(data.stage_score).toFixed(1) +
-            (data.peak_score == null ? "" : " · Account peak baseline: " + Number(data.peak_score).toFixed(1))
-          : Number(data.score).toFixed(1) +
-            (data.ranking_method ? " baseline points" : " / 100 review points") +
-            " · Activity linked to this account requires human review.",
+          ? "Today’s risk activity: " + Number(data.stage_score).toFixed(1) +
+            (data.peak_score == null ? "" : " · Highest day on record: " + Number(data.peak_score).toFixed(1)) +
+            " · Needs human review."
+          : "Activity score: " + Number(data.score).toFixed(1) +
+            (data.ranking_method ? "" : " / 100") +
+            " · Unusual compared to this person’s normal routine — needs human review.",
       ),
     );
     const reasons = el("div"),
@@ -163,10 +166,10 @@ async function openCase(actor, day) {
       const b = el("button", null, "reason");
       b.append(
         el("strong", "+" + Number(r.points).toFixed(1)),
-        el("b", r.title),
+        el("b", r.plain_title ?? r.title),
         el(
           "small",
-          r.explanation ?? (r.points === 40
+          (r.plain_summary ?? r.explanation) ?? (r.points === 40
             ? "Same workstation within 10 minutes of connection."
             : r.points === 45
               ? "At least one attachment addressed outside dtaa.com."

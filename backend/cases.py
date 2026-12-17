@@ -8,7 +8,7 @@ from typing import Annotated, Literal
 from fastapi import HTTPException, Query
 
 from .features import NAMES
-from .presentation import describe_events, person
+from .presentation import describe_events, person, plain_reason
 
 Stage = Literal["S0", "S1", "S2", "S3", "S4"]
 FromDate = Annotated[date, Query(alias="from")]
@@ -81,9 +81,9 @@ def ranked_cases(conn):
     return cases
 
 
-def day_reasons(row):
+def day_reasons(row, directory=None):
     return [
-        {**reason, "points": reason["contribution"]}
+        {**plain_reason(reason, directory or {}), "points": reason["contribution"]}
         for reason in json.loads(row["reasons"])
     ]
 

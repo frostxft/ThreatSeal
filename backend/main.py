@@ -130,7 +130,7 @@ def create_app(path=DB):
                     "score": r["score"],
                     "self_score": r["self_z"],
                     "stages": json.loads(r["stages"]),
-                    "reasons": investigation.day_reasons(r),
+                    "reasons": investigation.day_reasons(r, app.state.directory),
                     "departure_window": bool(r["hr"]),
                 }
                 for r in rows
@@ -255,7 +255,7 @@ def create_app(path=DB):
                     "score": round(score["self_z"], 2) if score is not None else 0,
                     "stage_score": round(score["score"], 2) if score is not None else 0,
                     "ranking_method": "peak_self_baseline",
-                    "reasons": investigation.day_reasons(score)
+                    "reasons": investigation.day_reasons(score, app.state.directory)
                     if score is not None
                     else [],
                 }
