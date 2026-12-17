@@ -1,130 +1,263 @@
-"""Compare account rankings without using answer labels as input features."""
+"""Exact-event evaluation. No answer-derived values enter the scoring pipeline."""
 
+import csv
+import io
 import json
 import sqlite3
 import sys
-import warnings
-from datetime import datetime, timedelta
+import tarfile
+from datetime import date, datetime
+from itertools import groupby
 from pathlib import Path
+from statistics import median
 
 import numpy as np
-from sklearn.ensemble import IsolationForest
-from sklearn.exceptions import ConvergenceWarning
-from sklearn.neural_network import MLPRegressor
-from sklearn.preprocessing import StandardScaler
+from sklearn.metrics import (
+    auc,
+    average_precision_score,
+    precision_recall_curve,
+    roc_auc_score,
+)
 
 from .detector import index
+from .features import boundaries
 from .importer import DB, labels
+from .rules import WATCH
+from .scoring import rolling
 
 
-def features(c):
-    cases = index(c)
-    rows = c.execute("""select actor,substr(ts,1,10) as day,
- sum(external),count(distinct case when source='http' then detail end),
- sum(source='device' and detail='Connect'),sum(source='file'),count(distinct pc),
- sum(substr(ts,12,2)<'08' or substr(ts,12,2)>='18')
- from events group by actor,day order by day,actor""").fetchall()
-    users = np.array([r[0] for r in rows])
-    days = np.array([r[1] for r in rows])
-    rules = np.array([cases[r[0]].get(r[1], {}).get("score", 0) for r in rows])
-    return users, days, rules, np.array([r[2:] for r in rows], dtype=float)
+def truth(path):
+    result = []
+    with tarfile.open(path) as archive:
+        for record in labels(path):
+            scenario = record["scenario"]
+            member = f"answers/r4.2-{scenario}/" + record["details"]
+            for row in csv.reader(io.TextIOWrapper(archive.extractfile(member))):
+                if not row:
+                    continue
+                day = datetime.strptime(row[2], "%m/%d/%Y %H:%M:%S").date().isoformat()
+                result.append((record["user"], scenario, row[3], day, (row[0], row[1])))
+    return result
 
 
-def models(x, train):
-    if train.sum() < 100:
-        return {}, "Insufficient training rows"
-    scaler = StandardScaler().fit(x[train])
-    z = scaler.transform(x)
+def target(events, lo, hi):
+    days = set()
+    people = {}
+    refs = set()
+    starts = {}
+    for owner, scenario, actor, day, ref in events:
+        starts[owner] = min(day, starts.get(owner, day))
+        if lo <= day < hi:
+            days.add((actor, day))
+            people[owner] = scenario
+            refs.add(ref)
+    return days, people, refs, starts
 
-    def percentile(values):
-        return (
-            100
-            * np.searchsorted(np.sort(values[train]), values, side="left")
-            / train.sum()
-        )
 
-    forest = IsolationForest(random_state=42, n_jobs=1).fit(z[train])
-    scores = {"forest": percentile(-forest.score_samples(z))}
-    with warnings.catch_warnings():
-        warnings.simplefilter("error", ConvergenceWarning)
-        try:
-            net = MLPRegressor(
-                hidden_layer_sizes=(8, 2, 8), random_state=42, max_iter=400
-            ).fit(z[train], z[train])
-            scores["autoencoder"] = percentile(
-                np.mean((net.predict(z) - z) ** 2, axis=1)
+def ratio(n, d):
+    return round(n / d, 5) if d else None
+
+
+def select(validation):
+    # Tie-break by average precision, then prefer the simpler campaign score.
+    return max(
+        validation, key=lambda k: (validation[k]["P10"] or 0, validation[k]["AP"] or 0)
+    )
+
+
+def load(c):
+    legacy = index(c)
+    data = []
+    for r in c.execute("select * from scores order by actor,day"):
+        row = dict(r)
+        old = legacy[row["actor"]].get(row["day"], {})
+        row["old"] = old.get("score", 0)
+        row["old_refs"] = [
+            ref for reason in old.get("reasons", []) for ref in reason["refs"]
+        ]
+        row["ordinal"] = date.fromisoformat(row["day"]).toordinal()
+        row["stages"] = json.loads(row["stages"])
+        row["plain_stages"] = json.loads(row["plain_stages"])
+        row["reasons"] = json.loads(row["reasons"])
+        row["hr_day"] = row["score"] * (1.5 if row["hr"] else 1)
+        row["hybrid"] = row["score"] * (0.8 + 0.4 * row["model"])
+        data.append(row)
+    return data
+
+
+def rank(rows, kind):
+    key = {
+        "no_watch": "plain",
+        "campaign": "score",
+        "hr": "hr_day",
+        "stages": "plain",
+    }.get(kind, kind)
+    by_day = np.array([r[key] for r in rows])
+    cases = []
+    for actor, group in groupby(rows, key=lambda r: r["actor"]):
+        batch = list(group)
+        if kind in ("no_watch", "campaign", "hr", "hybrid"):
+            windows = rolling(
+                (
+                    r["ordinal"],
+                    r["hybrid"]
+                    if kind == "hybrid"
+                    else r["plain"]
+                    if kind == "no_watch"
+                    else r["score"],
+                    r["plain_stages"] if kind == "no_watch" else r["stages"],
+                    kind == "hr" and r["hr"],
+                )
+                for r in batch
             )
-        except ConvergenceWarning:
-            return scores, "Autoencoder did not converge"
-    return scores, "Converged"
+            peak = max(
+                (score, -i, start) for i, (score, start, _) in enumerate(windows)
+            )
+            score, negative, start = peak
+            picked = [r for r in batch[: -negative + 1] if r["ordinal"] >= start]
+        else:
+            best = max(batch, key=lambda r: (r[key], r["day"]))
+            score = best[key]
+            picked = [best]
+        if score > 0:
+            cases.append((score, actor, picked))
+    cases.sort(key=lambda x: (-x[0], x[1]))
+    if kind == "old":
+        cases.sort(key=lambda x: (x[0], x[2][0]["day"]), reverse=True)
+    return by_day, cases
 
 
-def evaluate(users, days, rules, x, answers):
-    start, end = map(datetime.fromisoformat, [min(days), max(days)])
-    span = (end - start).days + 1
-    boundaries = [
-        (start + timedelta(days=int(span * p))).date().isoformat()
-        for p in (0, 0.6, 0.8, 1)
-    ]
-    scores, status = models(x, days < boundaries[1])
-    variants = {"rules": rules, **scores}
-    for key, v in scores.items():
-        variants["rules+" + key] = 0.8 * rules + 0.2 * v
-    result = {
-        "accounts": len(set(users)),
-        "account_days": len(days),
-        "training": {
-            "from": boundaries[0],
-            "until_exclusive": boundaries[1],
-            "accounts": len(set(users[days < boundaries[1]])),
-            "account_days": int((days < boundaries[1]).sum()),
-        },
-        "status": status,
-        "seed": 42,
+def evidence(row, kind):
+    if kind == "old":
+        return set(map(tuple, row["old_refs"]))
+    if kind in ("model", "self_z", "peer_z"):
+        return set()
+    return {
+        tuple(ref)
+        for r in row["reasons"]
+        if kind not in ("no_watch", "stages") or r["key"] not in WATCH
+        for ref in r["refs"]
     }
 
-    def iso(s):
-        return datetime.strptime(s, "%m/%d/%Y %H:%M:%S").date().isoformat()
 
-    for i, period in enumerate(("validation", "test"), 1):
-        lo, hi = boundaries[i : i + 2]
-        mask = (days >= lo) & (days < hi)
-        eligible = set(users[mask])
-        positive = {
-            r["user"] for r in answers if iso(r["start"]) < hi and iso(r["end"]) >= lo
-        } & eligible
-        report = {
-            "from": lo,
-            "until_exclusive": hi,
-            "accounts": len(eligible),
-            "positives": len(positive),
-        }
-        for name, values in variants.items():
-            peaks = {}
-            for user, day, value in zip(users[mask], days[mask], values[mask]):
-                if value > 0:
-                    peaks[user] = max(
-                        peaks.get(user, (-1, "")), (float(value), str(day))
-                    )
-            top = sorted(sorted(peaks), key=peaks.get, reverse=True)[:5]
-            hits = len(positive.intersection(top))
-            report[name] = {
-                "top": top,
-                "hits": hits,
-                "precision": hits / len(top) if top else None,
-                "recall": hits / len(positive) if positive else None,
-            }
-        result[period] = report
-        if i == 1:
-            result["selected"] = (
-                max(variants, key=lambda k: report[k]["precision"] or 0)
-                if positive
-                else "rules"
+def measure(rows, kind, targets, threshold):
+    days, people, refs, starts = targets
+    scores, cases = rank(rows, kind)
+    y = np.array([(r["actor"], r["day"]) in days for r in rows])
+    result = {
+        "ROC": round(float(roc_auc_score(y, scores)), 5) if len(set(y)) == 2 else None,
+        "AP": round(float(average_precision_score(y, scores)), 5) if y.any() else None,
+    }
+    if y.any():
+        precision, recall, _ = precision_recall_curve(y, scores)
+        result["PR"] = round(float(auc(recall, precision)), 5)
+    else:
+        result["PR"] = None
+    order = sorted(
+        range(len(rows)),
+        key=lambda i: (-scores[i], -rows[i]["ordinal"], rows[i]["actor"]),
+    )
+    for k in (20, 50, 100):
+        result["D" + str(k)] = ratio(int(y[order[:k]].sum()), min(k, len(rows)))
+    for k in (5, 10, 20):
+        top = {a for _, a, _ in cases[:k]}
+        hits = len(top & people.keys())
+        result["P" + str(k)] = ratio(hits, k)
+        result["R" + str(k)] = ratio(hits, len(people))
+    top = {actor for _, actor, _ in cases[:20]}
+    for s in "123":
+        subset = {a for a, v in people.items() if v == s}
+        result["S" + s] = ratio(len(subset & top), len(subset))
+    linked = set()
+    for _, _, picked in cases[:20]:
+        for row in picked:
+            linked.update(evidence(row, kind))
+    result["event"] = (
+        ratio(len(linked & refs), len(refs))
+        if kind not in ("model", "peer_z", "self_z")
+        else None
+    )
+    detections = {}
+    for row, v, hit in zip(rows, scores, y):
+        actor = row["actor"]
+        if (
+            hit
+            and actor in people
+            and v >= threshold
+            and v > 0
+            and actor not in detections
+        ):
+            detections[actor] = (
+                row["ordinal"] - date.fromisoformat(starts[actor]).toordinal()
             )
+    result["delay"] = median(detections.values()) if detections else None
+    result["detected"] = len(detections)
+    result["top"] = [a for _, a, _ in cases[:20]]
+    result["false_positives"] = []
+    for score, actor, picked in cases:
+        if actor in people:
+            continue
+        reasons = sorted(
+            (
+                (r["contribution"], day["day"], r["title"], r["explanation"])
+                for day in picked
+                for r in day["reasons"]
+            ),
+            reverse=True,
+        )
+        result["false_positives"].append(
+            [actor, round(score, 2), picked[0]["day"], picked[-1]["day"], reasons[:3]]
+        )
+        if len(result["false_positives"]) == 5:
+            break
     return result
+
+
+def evaluate(data, events):
+    split = boundaries(min(r["day"] for r in data), max(r["day"] for r in data))
+    train = [r for r in data if r["day"] < split[1]]
+    kinds = [
+        "old",
+        "self_z",
+        "peer_z",
+        "stages",
+        "no_watch",
+        "campaign",
+        "hr",
+        "model",
+        "hybrid",
+    ]
+    thresholds = {
+        kind: float(np.quantile(rank(train, kind)[0], 0.99)) for kind in kinds
+    }
+    report = {"split": split, "thresholds": thresholds}
+    for name, lo, hi in [
+        ("validation", split[1], split[2]),
+        ("test", split[2], split[3]),
+        ("full", split[0], split[3]),
+    ]:
+        rows = [r for r in data if lo <= r["day"] < hi]
+        targets = target(events, lo, hi)
+        report[name] = {
+            "days": len(rows),
+            "positive_days": sum((r["actor"], r["day"]) in targets[0] for r in rows),
+            "people": len(targets[1]),
+            "events": len(targets[2]),
+            "scenarios": [list(targets[1].values()).count(s) for s in "123"],
+        }
+        for kind in kinds:
+            if name == "full" and kind in ("hr", "model", "hybrid"):
+                continue
+            report[name][kind] = measure(rows, kind, targets, thresholds[kind])
+        if name == "validation":
+            report["selected"] = select(
+                {k: report[name][k] for k in ("campaign", "hybrid")}
+            )
+    return report
 
 
 if __name__ == "__main__":
     with sqlite3.connect(DB) as c:
-        report = evaluate(*features(c), labels(Path(sys.argv[1])))
-    print(json.dumps(report, indent=2))
+        data = load(c)
+    report = evaluate(data, truth(Path(sys.argv[1])))
+    DB.with_name("v2-results.json").write_text(json.dumps(report, indent=2))
