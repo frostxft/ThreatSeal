@@ -20,3 +20,40 @@ campaign_days: 60
 z_clip: 12.0
 floor: 1.0
 weights: {S0: 0.8, S1: 1.2, S2: 1.0, S3: 1.5, S4: 1.4}
+
+phishing:
+  enabled: true
+  protected_domains: [microsoft.com, office.com]
+  brand_keywords: [DTAA, IT Support, HR, Security]
+  vip_roles: [Manager, Director, ITAdmin, VP, CEO, President]
+  free_webmail: [gmail.com, outlook.com, yahoo.com, proton.me]
+  shorteners: [bit.ly, t.co, tinyurl.com, is.gd]
+  risky_extensions: [.exe, .zip, .scr, .js, .iso, .html, .docm]
+  lookalike_max_distance: 2
+  urgency_keywords: [urgent, immediate action, final warning, act now]
+  credential_keywords: [verify credentials, password reset, sign in, confirm password]
+  financial_keywords: [wire transfer, change bank details, payment reroute, invoice]
+  weights:
+    vip_external: 45
+    brand_external: 35
+    reply_mismatch: 15
+    reply_suspicious: 23
+    return_mismatch: 8
+    sender_lookalike: 42
+    spf_fail: 18
+    dkim_fail: 18
+    dmarc_fail: 30
+    urgency: 17
+    credentials: 21
+    financial: 21
+    masked_link: 42
+    link_lookalike: 35
+    literal_link: 25
+    short_link: 14
+    risky_file: 36
+    cross_account: 72
+    domain_novel: 37
+    broad_mail: 35
+    self_external: 35
+    recipient_lookalike: 42
+  verdict_thresholds: {medium: 35, high: 65}

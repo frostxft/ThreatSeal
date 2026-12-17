@@ -4,6 +4,8 @@ from typing import Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from .phishing.policy import PhishingPolicy
+
 Tag = Literal["job", "leak", "hacking", "cloud"]
 
 
@@ -22,6 +24,7 @@ class Policy(BaseModel):
     z_clip: float = Field(gt=0)
     floor: float = Field(gt=0)
     weights: dict[str, float]
+    phishing: PhishingPolicy = Field(default_factory=PhishingPolicy)
 
     @model_validator(mode="after")
     def validate_ranges(self):

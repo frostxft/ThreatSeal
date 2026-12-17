@@ -1,0 +1,156 @@
+"""One explainable score per message. No messages, URLs, or attachments are executed."""
+
+import hashlib
+import ipaddress
+import json
+from pathlib import PurePath
+
+from .impersonation import inspect_headers, phrase
+from .lookalike import compare, within
+from .parse import AUTH
+
+
+def collector(config):
+    reasons = {}
+
+    def add(code, category, explanation, evidence):
+        points = config.weights.get(code, 0)
+        if points and code not in reasons:
+            reasons[code] = {
+                "code": code,
+                "category": category,
+                "points": points,
+                "severity": "high"
+                if points >= 35
+                else "medium"
+                if points >= 15
+                else "low",
+                "explanation": explanation,
+                "evidence": evidence,
+            }
+
+    return reasons, add
+
+
+def inspection(config, reasons, **fields):
+    ordered = sorted(
+        reasons.values(), key=lambda reason: (-reason["points"], reason["code"])
+    )
+    raw = sum(reason["points"] for reason in ordered)
+    thresholds = config.verdict_thresholds
+    return {
+        "score": min(raw, 100),
+        "raw_score": raw,
+        "verdict": "high"
+        if raw >= thresholds["high"]
+        else "medium"
+        if raw >= thresholds["medium"]
+        else "low",
+        "top_reason": ordered[0]["explanation"] if ordered else None,
+        "categories": sorted({reason["category"] for reason in ordered}),
+        "reasons": ordered,
+        "ts": None,
+        "linked_actor": None,
+        "target_actor": None,
+        "suspected_actor": None,
+        "linked_case_url": None,
+        "headers": {},
+        "urls": [],
+        "attachments": [],
+        "lookalikes": [],
+        **fields,
+    }
+
+
+def score_email(email, policy, ldap_users, history_ctx=None):
+    config = policy.phishing
+    reasons, add = collector(config)
+    lookalikes = inspect_headers(email, policy, ldap_users, add)
+    text = f"{email['subject']}\n{email['body']}"
+    for signal, terms in (
+        ("urgency", config.urgency_keywords),
+        ("credentials", config.credential_keywords),
+        ("financial", config.financial_keywords),
+    ):
+        found = [term for term in terms if phrase(text, term)]
+        if found:
+            add(
+                signal,
+                "lure_content",
+                f"Found language associated with {signal} requests.",
+                found,
+            )
+    targets = policy.internal + policy.competitors + config.protected_domains
+    for item in email["urls"]:
+        host, visible = item["host"], item["visible_domain"]
+        matches = compare(host, targets, config.lookalike_max_distance)
+        lookalikes.extend({"host": host, **match} for match in matches)
+        if matches:
+            add(
+                "link_lookalike",
+                "lookalike",
+                "Link destination resembles a protected domain.",
+                item,
+            )
+        if visible and not (within(host, visible) or within(visible, host)):
+            add(
+                "masked_link",
+                "lure_content",
+                "The visible link name differs from the destination domain.",
+                item,
+            )
+        try:
+            ipaddress.ip_address(host)
+        except ValueError:
+            pass
+        else:
+            add(
+                "literal_link",
+                "lure_content",
+                "A link uses a literal IP address instead of a hostname.",
+                item,
+            )
+        if any(within(host, shortener) for shortener in config.shorteners):
+            add(
+                "short_link",
+                "lure_content",
+                "A shortened link conceals the final destination.",
+                item,
+            )
+    suspicious = [
+        name
+        for name in email["attachments"]
+        if PurePath(name).suffix.casefold() in config.risky_extensions
+    ]
+    if suspicious:
+        add(
+            "risky_file",
+            "lure_content",
+            "Attachment name uses an executable or policy-listed file type.",
+            suspicious,
+        )
+    auth_status = (
+        "header_claims_unverified"
+        if any(email["auth"][method] != "not_present" for method in AUTH)
+        else "not_present"
+    )
+    ident = hashlib.sha256(json.dumps(email, sort_keys=True).encode()).hexdigest()[:20]
+    return inspection(
+        config,
+        reasons,
+        id="live-" + ident,
+        source="live",
+        synthetic=False,
+        sender=email["from_addr"] or None,
+        display_name=email["display_name"] or None,
+        recipients_preview=email["to"][:8],
+        subject=email["subject"] or None,
+        auth_status=auth_status,
+        headers={
+            key: email[key]
+            for key in ("from_addr", "display_name", "reply_to", "return_path", "auth")
+        },
+        urls=email["urls"],
+        attachments=email["attachments"],
+        lookalikes=lookalikes,
+    )
