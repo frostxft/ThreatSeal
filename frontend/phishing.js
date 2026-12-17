@@ -23,6 +23,7 @@ let loadedSample = null;
 
 function pill(parent, item) {
   add(parent, "span", item.verdict + " · " + item.score, "email-pill " + item.verdict);
+  if (item.duplicate_count > 1) add(parent, "span", "×" + item.duplicate_count, "email-pill");
   if (item.synthetic) add(parent, "span", "Synthetic", "email-pill");
 }
 
@@ -30,7 +31,7 @@ function show(item) {
   inspection.replaceChildren();
   add(inspection, "h2", item.subject || item.display_name || item.sender || "Email inspection");
   pill(inspection, item);
-  add(inspection, "p", [item.display_name, item.sender, item.ts].filter(Boolean).join(" · "));
+  add(inspection, "p", [item.display_name, item.sender, item.ts?.replace("T", " ")].filter(Boolean).join(" · "));
   const auth = item.auth_status === "not_present_in_source"
     ? "CERT does not include SPF, DKIM or DMARC headers."
     : item.auth_status === "header_claims_unverified"
@@ -41,7 +42,7 @@ function show(item) {
     add(inspection, "p", "Recipients · " + item.recipients_preview.join(", "));
   }
   if (item.linked_case_url?.startsWith("/?actor=")) {
-    const link = add(inspection, "a", "Open linked investigation");
+    const link = add(inspection, "a", "Open linked investigation", "email-case-link");
     link.href = item.linked_case_url;
   }
   if (item.reasons.length) {

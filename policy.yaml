@@ -34,6 +34,8 @@ phishing:
   credential_keywords: [verify credentials, password reset, sign in, confirm password]
   financial_keywords: [wire transfer, change bank details, payment reroute, invoice]
   weights:
+    multiple_from: 45
+    dangerous_link: 45
     vip_external: 45
     brand_external: 35
     reply_mismatch: 15

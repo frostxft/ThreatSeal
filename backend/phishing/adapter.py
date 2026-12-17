@@ -56,12 +56,18 @@ def scan(conn, policy, directory):
         reasons, add = collector(config)
         related = links.get(event["id"], [])
         suspected, day = related[0][:2] if related else (None, event["ts"][:10])
+        suspect_name = directory.get(suspected, {}).get("display_name")
+        actor_name = directory.get(actor, {}).get("display_name")
         if related:
+            target_label = f"{actor_name} ({actor})" if actor_name else actor
+            suspect_label = (
+                f"{suspect_name} ({suspected})" if suspect_name else suspected
+            )
             candidate_ids = sorted({link[0] for link in related})
             add(
                 "cross_account",
                 "impersonation",
-                f"Email attributed to {actor} on {event['pc']} followed a different account’s workstation session. Operator identity is unconfirmed.",
+                f"Email attributed to {target_label} on {event['pc']} followed a session by {suspect_label}. Operator identity is unconfirmed.",
                 {
                     "target_actor": actor,
                     "suspected_actor": suspected,
@@ -136,6 +142,7 @@ def scan(conn, policy, directory):
             linked_actor=linked_actor,
             target_actor=actor if related else None,
             suspected_actor=suspected,
+            suspected_actor_name=suspect_name,
             linked_case_url="/?" + urlencode({"actor": linked_actor, "day": day}),
             headers={"auth": dict.fromkeys(AUTH, "not_present_in_source")},
             lookalikes=matches,

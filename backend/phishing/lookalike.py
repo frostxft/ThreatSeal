@@ -79,7 +79,7 @@ def compare(host, protected, max_distance=2):
         if f".{domain}." in f".{host}." or any(
             part.startswith(label + "-") or part.endswith("-" + label)
             for part in host.split(".")[:-1]
-            if len(label) >= 4
+            if len(label) >= 2
         ):
             technique, edits = "brand_embedding", None
         elif skeleton(candidate) == skeleton(domain):

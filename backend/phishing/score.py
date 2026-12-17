@@ -7,7 +7,7 @@ from pathlib import PurePath
 
 from .impersonation import inspect_headers, phrase
 from .lookalike import compare, within
-from .parse import AUTH
+from .parse import AUTH, DANGEROUS_SCHEMES
 
 
 def collector(config):
@@ -82,6 +82,14 @@ def score_email(email, policy, ldap_users, history_ctx=None):
             )
     targets = policy.internal + policy.competitors + config.protected_domains
     for item in email["urls"]:
+        if item["scheme"] in DANGEROUS_SCHEMES:
+            add(
+                "dangerous_link",
+                "lure_content",
+                "A link uses an executable or embedded-data scheme.",
+                {"scheme": item["scheme"]},
+            )
+            continue
         host, visible = item["host"], item["visible_domain"]
         matches = compare(host, targets, config.lookalike_max_distance)
         lookalikes.extend({"host": host, **match} for match in matches)
@@ -148,7 +156,14 @@ def score_email(email, policy, ldap_users, history_ctx=None):
         auth_status=auth_status,
         headers={
             key: email[key]
-            for key in ("from_addr", "display_name", "reply_to", "return_path", "auth")
+            for key in (
+                "from_addr",
+                "all_from_addrs",
+                "display_name",
+                "reply_to",
+                "return_path",
+                "auth",
+            )
         },
         urls=email["urls"],
         attachments=email["attachments"],

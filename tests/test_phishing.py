@@ -215,3 +215,104 @@ class PhishingAPI(unittest.TestCase):
             self.assertEqual(flag["recipient_count"], 6)
             self.assertEqual(flag["auth_status"], "not_present_in_source")
             self.assertIn(("logon", "l"), flag["reasons"][0]["evidence"]["refs"])
+
+
+class PhishingHardening(unittest.TestCase):
+    def test_multiple_froms_and_short_brand(self):
+        result = scored(
+            raw_eml="From: real@dtaa.com\nFrom: Francis Brian Armstrong <test@hp-support.com>\n\nFixture"
+        )
+        by_code = {reason["code"]: reason for reason in result["reasons"]}
+        self.assertTrue(
+            {"multiple_from", "sender_lookalike", "vip_external"} <= by_code.keys()
+        )
+        self.assertEqual(len(result["headers"]["all_from_addrs"]), 2)
+        self.assertEqual(result["lookalikes"][0]["target"], "hp.com")
+        self.assertEqual(
+            compare("hp-support.com", ["hp.com"])[0]["technique"], "brand_embedding"
+        )
+
+    def test_dangerous_schemes_keep_evidence_inert(self):
+        for scheme in ("javascript", "data", "vbscript"):
+            with self.subTest(scheme=scheme):
+                result = scored(
+                    from_addr="real@dtaa.com",
+                    body=f'<a href="{scheme}:local-fixture">https://dtaa.com</a>',
+                )
+                self.assertIn("dangerous_link", {r["code"] for r in result["reasons"]})
+                self.assertEqual(result["urls"][0]["url"], scheme + ":")
+
+    def test_offline_vip_parity(self):
+        with (
+            TemporaryDirectory() as tmp,
+            TestClient(create_app(Path(tmp) / "missing.sqlite")) as client,
+        ):
+            sample = next(sample for sample in SAMPLES if sample["id"] == "ceo")
+            analyzed = client.post(
+                "/v1/email/analyze", json={"raw_eml": sample["raw_eml"]}
+            ).json()
+            demo = client.get("/v1/email/ceo").json()
+            self.assertEqual(analyzed["score"], demo["score"])
+            self.assertEqual(analyzed["reasons"], demo["reasons"])
+            self.assertIn(
+                "vip_external", {reason["code"] for reason in analyzed["reasons"]}
+            )
+
+    def test_queue_dedupes_after_filtering_before_limit(self):
+        from backend.phishing.score import inspection
+
+        def alert(id, points):
+            return inspection(
+                POLICY.phishing,
+                {
+                    "f": {
+                        "code": "f",
+                        "category": "behavioral",
+                        "explanation": "Same signal",
+                        "points": points,
+                    }
+                },
+                id=id,
+                source="cert",
+                synthetic=False,
+                ts="2010-01-01T12:00:00",
+                sender="A",
+                workstation="P",
+                display_name=None,
+                recipients_preview=[],
+                subject=None,
+                auth_status="not_present_in_source",
+            )
+
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "events.sqlite"
+            sqlite3.connect(path).close()
+            # Keep startup fixture small while exercising the real router without importing data.
+            from fastapi import FastAPI
+
+            from backend.phishing.router import make_router
+
+            def connect():
+                return sqlite3.connect(path)
+
+            router, _ = make_router(path, connect, POLICY)
+            app = FastAPI()
+            app.include_router(router)
+            with (
+                patch(
+                    "backend.phishing.adapter.scan",
+                    return_value=[alert("low", 36), alert("high", 60)],
+                ),
+                TestClient(app) as client,
+            ):
+                result = client.get("/v1/email/flags?source=cert&limit=1").json()
+                self.assertEqual(
+                    [(f["id"], f["duplicate_count"]) for f in result], [("high", 2)]
+                )
+                ungrouped = client.get(
+                    "/v1/email/flags?source=cert&dedupe=false"
+                ).json()
+                self.assertEqual(
+                    [(f["id"], f["duplicate_count"]) for f in ungrouped],
+                    [("high", 1), ("low", 1)],
+                )

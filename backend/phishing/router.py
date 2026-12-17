@@ -2,6 +2,7 @@
 
 import json
 from contextlib import closing
+from functools import cache
 from pathlib import Path
 from threading import Lock
 from typing import Literal
@@ -38,7 +39,29 @@ PreviewFields = (
 
 
 def preview(flag):
-    return {key: flag[key] for key in PreviewFields}
+    return {
+        **{key: flag[key] for key in PreviewFields},
+        "duplicate_count": flag.get("duplicate_count", 1),
+        "suspected_actor_name": flag.get("suspected_actor_name"),
+    }
+
+
+def dedupe_cert(items):
+    representatives = {}
+    for item in sorted(items, key=lambda flag: (-flag["raw_score"], flag["id"])):
+        key = item["id"]
+        if item["source"] == "cert":
+            key = (
+                item["sender"],
+                item["workstation"],
+                item["ts"][:10],
+                item["top_reason"],
+            )
+        if key not in representatives:
+            representatives[key] = {**item, "duplicate_count": 1}
+        else:
+            representatives[key]["duplicate_count"] += 1
+    return list(representatives.values())
 
 
 def make_router(path, connect, policy):
@@ -60,22 +83,27 @@ def make_router(path, connect, policy):
     def get_actor_email_alerts(actor):
         return [preview(flag) for flag in catalog().get_actor_email_alerts(actor)]
 
-    def demos():
-        # This identity is a fixture fallback for installations without the CERT data.
-        directory = {
+    def directory_with_fallback():
+        return {
             "FBA0348": {"display_name": "Francis Brian Armstrong", "role": "Manager"},
             **catalog().directory,
         }
-        for sample in SAMPLES:
-            payload = EmailInput.model_validate(
-                sample.get("payload") or {"raw_eml": sample["raw_eml"]}
-            )
-            yield {
-                **score_email(parse_email(payload), policy, directory),
-                "id": sample["id"],
-                "source": "synthetic",
-                "synthetic": True,
-            }
+
+    @cache
+    def demos():
+        directory = directory_with_fallback()
+        return tuple(score_sample(sample, directory) for sample in SAMPLES)
+
+    def score_sample(sample, directory):
+        payload = EmailInput.model_validate(
+            sample.get("payload") or {"raw_eml": sample["raw_eml"]}
+        )
+        return {
+            **score_email(parse_email(payload), policy, directory),
+            "id": sample["id"],
+            "source": "synthetic",
+            "synthetic": True,
+        }
 
     @router.get("/flags")
     def flags(
@@ -87,13 +115,14 @@ def make_router(path, connect, policy):
         | None = None,
         min_score: int = Query(0, ge=0, le=100),
         limit: int = Query(50, ge=1, le=200),
+        dedupe: bool = True,
     ):
         items = list(catalog().flags) if source != "synthetic" else []
         if source != "cert":
             items.extend(demos())
         query = q.casefold().strip()
-        return [
-            preview(flag)
+        filtered = [
+            flag
             for flag in sorted(items, key=lambda f: (-f["raw_score"], f["id"]))
             if flag["score"] >= min_score
             and (category is None or category in flag["categories"])
@@ -109,7 +138,11 @@ def make_router(path, connect, policy):
                     "recipients_preview",
                 )
             ).casefold()
-        ][:limit]
+        ]
+        return [
+            preview(flag)
+            for flag in (dedupe_cert(filtered) if dedupe else filtered)[:limit]
+        ]
 
     @router.get("/samples")
     def samples():
@@ -142,7 +175,7 @@ def make_router(path, connect, policy):
         from starlette.concurrency import run_in_threadpool
 
         return await run_in_threadpool(
-            lambda: score_email(parsed, policy, catalog().directory)
+            lambda: score_email(parsed, policy, directory_with_fallback())
         )
 
     @router.get("/sender/{address}")

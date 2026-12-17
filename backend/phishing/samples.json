@@ -5,7 +5,7 @@
     "title": "CEO fraud (display-name check)",
     "synthetic": true,
     "expected_verdict": "medium",
-    "raw_eml": "From: Francis Brian Armstrong <executive@fixture.invalid>\nSubject: Synthetic regression specimen\n\nSynthetic demo fixture."
+    "raw_eml": "From: Francis Brian Armstrong <executive@fixture.invalid>\nSubject: Quarterly planning · executive mailbox review\n\nThe finance team can review the quarterly planning notes at its regular meeting. This exercise uses a mismatched sender address to test the executive display-name check.\n\n[Synthetic demo fixture]"
   },
   {
     "id": "lookalike",
@@ -13,7 +13,7 @@
     "title": "Lookalike + SPF fail",
     "synthetic": true,
     "expected_verdict": "medium",
-    "raw_eml": "From: notice@dtaa-corp.com\nAuthentication-Results: fixture.invalid; spf=fail\nSubject: Synthetic regression specimen\n\nSynthetic demo fixture."
+    "raw_eml": "From: notice@dtaa-corp.com\nAuthentication-Results: fixture.invalid; spf=fail\nSubject: IT service desk · VPN maintenance bulletin\n\nThe VPN maintenance window is Saturday, 08:00–10:00. This sample uses a deliberate domain mismatch and a failed authentication claim for the review exercise.\n\n[Synthetic demo fixture]"
   },
   {
     "id": "typo",
@@ -154,7 +154,7 @@
     "title": "Benign newsletter",
     "synthetic": true,
     "expected_verdict": "low",
-    "raw_eml": "From: news@publisher.invalid\nAuthentication-Results: fixture.invalid; spf=pass; dkim=pass\nSubject: Monthly project news\n\nhttps://publisher.invalid/news"
+    "raw_eml": "From: news@publisher.invalid\nAuthentication-Results: fixture.invalid; spf=pass; dkim=pass\nSubject: Operations quarterly newsletter\n\nThe quarterly newsletter covers the office move, the volunteer day, and this month’s training schedule. No response is required.\n\n[Synthetic demo fixture]"
   },
   {
     "id": "vendor",

@@ -95,6 +95,9 @@ def auth_claims(value):
     return result
 
 
+DANGEROUS_SCHEMES = {"javascript", "data", "vbscript"}
+
+
 def urls(text, anchors):
     result = []
     seen = set()
@@ -108,13 +111,19 @@ def urls(text, anchors):
             host = normalize(parsed.hostname or "")
         except ValueError:
             continue
-        if parsed.scheme not in {"http", "https"} or not host or (raw, visible) in seen:
+        if parsed.scheme in DANGEROUS_SCHEMES:
+            # Preserve the scheme as evidence without returning executable payload text.
+            raw = parsed.scheme + ":"
+        elif parsed.scheme not in {"http", "https"} or not host:
+            continue
+        if (raw, visible) in seen:
             continue
         seen.add((raw, visible))
         claim = VisibleDomain.match(visible)
         result.append(
             {
                 "url": raw,
+                "scheme": parsed.scheme,
                 "host": host,
                 "visible_text": visible or None,
                 "visible_domain": normalize(claim[1]) if claim else None,
@@ -131,7 +140,15 @@ def parse_email(payload):
     anchors = []
     if payload.raw_eml is not None:
         msg = message_from_string(payload.raw_eml, policy=policy.default)
-        name, address = mailbox(str(msg.get("From", "")))
+        all_from = []
+        from_headers = msg.get_all("From", [])
+        for header in from_headers:
+            addresses = getattr(header, "addresses", ())
+            all_from.extend(
+                (a.display_name, a.addr_spec) for a in addresses if domain(a.addr_spec)
+            )
+        name, address = next(iter(all_from), ("", ""))
+        fields["from_header_count"] = len(from_headers)
         fields.update(
             from_addr=address,
             display_name=name,
@@ -171,7 +188,14 @@ def parse_email(payload):
                 fields["body"],
             )
         )
-        fields["from_addr"] = mailbox(fields["from_addr"])[1]
+        all_from = [
+            (fields["display_name"] or name, addr)
+            for name, addr in getaddresses([fields["from_addr"]])
+            if domain(addr)
+        ]
+        fields["display_name"], fields["from_addr"] = next(iter(all_from), ("", ""))
+        fields["from_header_count"] = 1
+    fields["all_from_addrs"] = all_from
     if not domain(fields["from_addr"]):
         raise ValueError("From address is required")
     text = []
