@@ -1,4 +1,4 @@
-"""Drop-in sidecar demo: protecting a host vault function with @ts.protect."""
+"""Drop-in sidecar demo: protecting a host app with SentinelClient and @ts.protect."""
 
 import sys
 
@@ -17,7 +17,9 @@ VAULT = {
     },
 }
 
-ts = SentinelClient(base_url=sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8080")
+ts = SentinelClient(
+    base_url=sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8080"
+)
 
 
 @ts.protect(
@@ -30,20 +32,68 @@ def download_contract(user_id: str, doc_id: str) -> str:
     return f"SERVED {VAULT[doc_id]['title']}: {VAULT[doc_id]['secret']}"
 
 
+def _print_result(label: str, detail: str, fn) -> None:
+    print(f"\n[{label}] {detail}")
+    try:
+        print("  ALLOWED ->", fn())
+    except SentinelError as blocked:
+        print(
+            f"  BLOCKED ({blocked.decision.get('decision')}) -> {blocked.reason}"
+            f" [alert={blocked.alert_id}]"
+        )
+
+
 def main() -> None:
     for label, user_id, doc_id in [
         ("1. Authorized owner read", "FBA0348", "DOC-EXEC-2026"),
         ("2. Cross-owner BOLA/IDOR attempt", "JLM0364", "DOC-EXEC-2026"),
         ("3. Routine own-document read", "JLM0364", "DOC-INFRA-101"),
     ]:
-        print(f"\n[{label}] user={user_id} doc={doc_id}")
-        try:
-            print("  ALLOWED ->", download_contract(user_id=user_id, doc_id=doc_id))
-        except SentinelError as blocked:
-            print(
-                f"  BLOCKED ({blocked.decision.get('decision')}) -> {blocked.reason}"
-                f" [alert={blocked.alert_id}]"
-            )
+        _print_result(
+            label,
+            f"user={user_id} doc={doc_id}",
+            lambda u=user_id, d=doc_id: download_contract(user_id=u, doc_id=d),
+        )
+
+    _print_result(
+        "4. Bulk export without MFA (48 MB)",
+        "user=FBA0348 endpoint=/api/v1/export/customers.csv",
+        lambda: ts.authorize(
+            actor="FBA0348",
+            endpoint="/api/v1/export/customers.csv",
+            action="export",
+            response_bytes=48 * 1_048_576,
+            mfa_verified=False,
+            synthetic=True,
+        )["decision"],
+    )
+
+    _print_result(
+        "5a. Treasury transfer without dual approval",
+        "user=FBA0348 endpoint=/api/v1/treasury/transfer",
+        lambda: ts.authorize(
+            actor="FBA0348",
+            endpoint="/api/v1/treasury/transfer",
+            action="transfer",
+            method="POST",
+            mfa_verified=True,
+            synthetic=True,
+        )["decision"],
+    )
+
+    _print_result(
+        "5b. Treasury transfer with active privileged second approver",
+        "user=FBA0348 second_approver=AMM0014",
+        lambda: ts.authorize(
+            actor="FBA0348",
+            endpoint="/api/v1/treasury/transfer",
+            action="transfer",
+            method="POST",
+            mfa_verified=True,
+            second_approver="AMM0014",
+            synthetic=True,
+        )["decision"],
+    )
 
 
 if __name__ == "__main__":
