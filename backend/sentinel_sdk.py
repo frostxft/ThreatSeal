@@ -356,3 +356,65 @@ class SentinelClient:
         return self._request(
             "POST", f"/v1/comms/messages/{quoted}/decrypt", {"as_branch": as_branch}
         )
+
+    def list_vault_docs(self) -> list[dict[str, Any]]:
+        return self._request("GET", "/v1/vault/docs")
+
+    def upload_vault_doc(
+        self,
+        title: str,
+        file_name: str,
+        content_text: str,
+        classification: str,
+        owner_actor: str,
+        *,
+        home_branch: str = "CORPORATE",
+        allowed_actors: list[str] | None = None,
+        allowed_roles: list[str] | None = None,
+        require_dual_approval: bool = False,
+    ) -> dict[str, Any]:
+        return self._request(
+            "POST",
+            "/v1/vault/docs",
+            {
+                "title": title,
+                "file_name": file_name,
+                "content_text": content_text,
+                "classification": classification,
+                "owner_actor": owner_actor,
+                "home_branch": home_branch,
+                "allowed_actors": allowed_actors or [],
+                "allowed_roles": allowed_roles or [],
+                "require_dual_approval": require_dual_approval,
+            },
+            headers=self._admin_headers(None),
+        )
+
+    def open_vault_doc(
+        self,
+        doc_id: str,
+        actor: str,
+        *,
+        mfa_verified: bool = False,
+        second_approver: str | None = None,
+        strict_ad_lifecycle: bool = False,
+        pc: str | None = None,
+        simulate_tamper: bool = False,
+    ) -> dict[str, Any]:
+        key = urllib.parse.quote(doc_id, safe="")
+        return self._request(
+            "POST",
+            f"/v1/vault/docs/{key}/open",
+            {
+                "actor": actor,
+                "mfa_verified": mfa_verified,
+                "second_approver": second_approver,
+                "strict_ad_lifecycle": strict_ad_lifecycle,
+                "pc": pc,
+                "simulate_tamper": simulate_tamper,
+            },
+            headers=self._admin_headers(None),
+        )
+
+    def verify_audit(self) -> dict[str, Any]:
+        return self._request("GET", "/v1/audit/verify")

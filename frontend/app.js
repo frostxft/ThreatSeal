@@ -1,4 +1,5 @@
-import { get } from "./api.js";
+import { custodyBar } from "./vault.js";
+import { get, adminFetch } from "./api.js";
 import { eventRange } from "./date-controls.js";
 import {
   renderBaselineChart,
@@ -462,7 +463,7 @@ async function openCase(rawActor, day) {
       exportBtn.addEventListener("click", async () => {
         exportBtn.disabled = true;
         try {
-          const response = await fetch(
+          const response = await adminFetch(
             "/v1/" + path + "/export?day=" + encodeURIComponent(targetDay),
           );
           if (!response.ok) throw new Error("Export failed");
@@ -515,7 +516,7 @@ async function openCase(rawActor, day) {
       dateBar.append(actions);
     }
 
-    const bodyNodes = [header, dateBar, receipt];
+    const bodyNodes = [header, custodyBar(actor), dateBar, receipt];
 
     // Narrative above the fold
     if (caseDetail?.narrative) {
@@ -880,7 +881,7 @@ try {
       const requested = params.get("day");
       const initialDay = match && requested >= summary.start.slice(0, 10) &&
         requested <= summary.end.slice(0, 10) ? requested : initial?.day;
-      if (initial && params.get("view") === "comms") {
+      if (initial && ["comms", "vault"].includes(params.get("view"))) {
         byId("cases-tab").addEventListener("click", () => {
           if (!byId("case-view").dataset.actor) openCase(initial.actor, initialDay).catch((error) => {
             detail.textContent = error.message;

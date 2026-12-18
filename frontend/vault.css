@@ -1,0 +1,221 @@
+#vault-view {
+  padding-block: 28px 60px;
+}
+#vault-view,
+.vt-custody {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+#vault-view h1 {
+  font-size: clamp(28px, 3vw, 42px);
+  letter-spacing: -0.04em;
+}
+#vault-view h2 {
+  font-size: 20px;
+  margin: 16px 0;
+}
+.vt-line {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-block: 12px;
+}
+#vault-view > .vt-line:first-child {
+  justify-content: space-between;
+}
+#vt-strip,
+.vt-layout {
+  display: grid;
+  gap: 14px;
+}
+#vt-strip {
+  grid-template-columns: repeat(4, 1fr);
+  margin: 20px 0;
+}
+.vt-layout {
+  grid-template-columns: minmax(260px, 1fr) minmax(0, 2fr);
+  align-items: start;
+}
+#vt-strip > div,
+.vt-box,
+.vt-card,
+.vt-custody {
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  padding: 18px;
+  min-width: 0;
+}
+#vault-view small,
+#vault-view code,
+#vault-view p,
+.vt-custody p,
+#vt-result {
+  color: var(--text-dim);
+  font: 13px/1.55 var(--font-mono);
+}
+#vault-view small {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+#vt-strip strong,
+.vt-card strong {
+  display: block;
+  margin-top: 8px;
+  font-size: 16px;
+}
+.vt-card {
+  display: block;
+  text-align: left;
+  width: 100%;
+  margin-bottom: 8px;
+  color: var(--text);
+}
+.vt-card:hover,
+.vt-tabs button:hover {
+  background: var(--fill-hover);
+}
+.vt-card[aria-pressed="true"] {
+  border-color: var(--text);
+  background: var(--surface-3);
+}
+.vt-tabs button {
+  color: var(--text-dim);
+  font-weight: 600;
+  padding: 12px 0;
+  margin-right: 16px;
+}
+.vt-tabs button[aria-pressed="true"] {
+  color: white;
+  border-bottom: 2px solid white;
+}
+#vault-view summary,
+.vt-custody summary {
+  cursor: pointer;
+  font-size: 14px;
+}
+#vault-view details {
+  margin: 16px 0;
+}
+#vault-view label {
+  display: grid;
+  gap: 6px;
+  flex: 1;
+  min-width: 120px;
+  font-size: 13px;
+  color: var(--text-dim);
+}
+#vault-view label:has(input[type="checkbox"]) {
+  display: flex;
+  flex-direction: row-reverse;
+  justify-content: end;
+  align-items: center;
+  flex: none;
+}
+#vault-view :is(input:not([type="checkbox"]), select, textarea) {
+  background: var(--bg);
+  color: white;
+  border: 1px solid var(--line-strong);
+  width: 100%;
+  min-width: 0;
+  padding: 10px;
+  font: 14px var(--font-mono);
+}
+#vault-view .btn,
+.vt-custody .btn {
+  font-size: 11px;
+  letter-spacing: 0.025em;
+  padding: 9px 12px;
+}
+#vault-view pre {
+  white-space: pre-wrap;
+  background: var(--fill-solid);
+  padding: 16px;
+  font: 14px/1.5 var(--font-mono);
+}
+#vault-view a {
+  color: white;
+  text-decoration: underline;
+}
+.vt-ok,
+#vt-result.vt-ok {
+  color: var(--ok);
+}
+.vt-bad,
+#vt-result.vt-bad {
+  color: var(--danger);
+}
+.vt-table {
+  overflow: auto;
+}
+.vt-table table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 13px;
+}
+.vt-table :is(td, th) {
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  padding: 12px;
+  min-width: 110px;
+}
+.vt-table th {
+  color: var(--text-dim);
+}
+.vt-custody {
+  padding: 10px 14px;
+  font: 12px var(--font-mono);
+}
+.vt-custody .vt-line {
+  margin: 0 0 6px;
+}
+.vt-custody details {
+  max-height: 240px;
+  overflow: auto;
+}
+.topbar .nav {
+  flex-wrap: wrap;
+}
+@media (max-width: 850px) {
+  .vt-layout {
+    display: block;
+  }
+  #vt-strip {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 1600px) {
+  .topbar__inner {
+    padding-block: 10px;
+  }
+  .topbar .nav {
+    order: 3;
+    width: 100%;
+    border-top: 1px solid var(--line);
+    padding-top: 6px;
+  }
+  .topbar .nav__link {
+    padding: 9px 10px;
+  }
+}
+#vault-view .vt-table td:nth-child(3) {
+  min-width: 170px;
+}
+#vt-document summary {
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+#vt-document [role="status"] ul {
+  padding-left: 18px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+#vt-document [role="status"] pre {
+  margin: 12px 0;
+}
+#vt-cases td:nth-child(3) {
+  color: var(--ok);
+  font: 12px var(--font-mono);
+  text-transform: uppercase;
+}

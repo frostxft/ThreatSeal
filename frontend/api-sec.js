@@ -1,3 +1,4 @@
+import { adminFetch } from "./api.js";
 import {updateQuarantine} from "./admin-session.js";
 const el = (id) => document.getElementById(id);
 
@@ -31,7 +32,7 @@ function shortHash(hex) {
 }
 
 async function api(path, options) {
-  const response = await fetch("/v1/api-sec" + path, options);
+  const response = await adminFetch("/v1/api-sec" + path, options);
   if (!response.ok) {
     let detail = "The API security request failed or the input is invalid.";
     if (response.status === 413) {
@@ -212,7 +213,7 @@ function init() {
 
   async function loadActors() {
     try {
-      const resp = await fetch("/v1/suspects");
+      const resp = await adminFetch("/v1/suspects");
       if (!resp.ok) return;
       const rows = await resp.json();
       if (Array.isArray(rows) && rows.length) {

@@ -1,4 +1,4 @@
-import { get } from "./api.js";
+import { get, postJson } from "./api.js";
 const dialog = document.querySelector("#admin-modal");
 const entries = document.querySelector("#admin-entries");
 const key = "threatseal.admin";
@@ -18,6 +18,7 @@ function render() {
   document.querySelector("#admin-out").hidden = !admin;
 }
 function save(user) {
+  if (admin) postJson("audit/session", {event_type:"dashboard.sign_out"}).catch(() => console.warn("Sign-out audit failed"));
   admin = user;
   try {
     if (user)
@@ -29,9 +30,12 @@ function save(user) {
   } catch {
     /* keep in memory */
   }
+  if (user) postJson("audit/session", {event_type:"dashboard.sign_in"}).catch(() => console.warn("Sign-in audit failed"));
   render();
   dialog.close();
+  document.dispatchEvent(new Event("analyst-change"));
 }
+export function requireAdmin() { return admin || choose(); }
 function choose() {
   dialog.showModal();
   entries.textContent = "Loading privileged accounts…";

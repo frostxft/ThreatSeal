@@ -40,7 +40,7 @@ function enterDesk(target = "cases", searchText = "") {
 
   desk.dispatchEvent(new Event("desk-open"));
 
-  if (target === "ad" || target === "check" || target === "comms") {
+  if (target === "ad" || target === "check" || target === "comms" || target === "vault") {
     document.getElementById(target+"-tab").click();
   } else if (target === "api") {
     document.getElementById("api-tab").click();
@@ -49,7 +49,7 @@ function enterDesk(target = "cases", searchText = "") {
     if (emailTab) emailTab.click();
   } else {
     const casesTab = document.getElementById("cases-tab");
-    if (casesTab && casesTab.getAttribute("aria-pressed") !== "true") {
+    if (casesTab) {
       casesTab.click();
     }
   }

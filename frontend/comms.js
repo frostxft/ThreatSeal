@@ -1,3 +1,4 @@
+import { adminFetch } from "./api.js";
 const byId = (name) => document.getElementById("cm-" + name);
 const form = byId("form"),
   stream = byId("stream"),
@@ -37,7 +38,7 @@ function button(parent, label, action) {
   };
 }
 async function request(path, method = "GET", data) {
-  const response = await fetch("/v1/comms/" + path, {
+  const response = await adminFetch("/v1/comms/" + path, {
     method,
     cache: "no-store",
     headers: data ? { "Content-Type": "application/json" } : {},

@@ -1,5 +1,5 @@
 import { updateQuarantine } from "./admin-session.js";
-import { get } from "./api.js";
+import { get, recordView } from "./api.js";
 const byId = (id) => document.getElementById(id);
 const card = byId("ad-card"),
   list = byId("ad-list"),
@@ -13,6 +13,7 @@ const views = {
   ad: "ad-view",
   check: "check-view",
   comms: "comms-view",
+  vault: "vault-view",
 };
 let chosen = "",
   revision = 0,
@@ -51,19 +52,23 @@ function navigate(view) {
     url.searchParams.delete("day");
     url.hash = "";
   }
-  if (view === "check" || view === "comms") {
+  if (["check","comms","vault"].includes(view)) {
     url.searchParams.delete("day");
     url.hash = "";
   }
   history.replaceState(null, "", url);
   if (view === "check") document.dispatchEvent(new Event("check-open"));
   document.dispatchEvent(new Event(view === "comms" ? "comms-open" : "comms-close"));
+  recordView("dashboard.view",view);
+  document.dispatchEvent(new CustomEvent("desk-view",{detail:view}));
   if (view === "ad") load(chosen);
 }
 for (const view of Object.keys(views))
   byId(view + "-tab").addEventListener("click", () => navigate(view));
 const initialView = new URL(location.href).searchParams.get("view");
-if (["ad", "check", "comms"].includes(initialView)) navigate(initialView);
+if (["ad", "check", "comms", "vault"].includes(initialView)) navigate(initialView);
+else if (initialView || new URL(location.href).searchParams.has("actor") || new URL(location.href).searchParams.has("desk"))
+  recordView("dashboard.view", initialView || "cases");
 
 async function load(actor = "") {
   const token = ++revision;

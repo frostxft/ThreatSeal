@@ -12,6 +12,7 @@
     <link rel="stylesheet" href="/directory.css" />
     <link rel="stylesheet" href="/check-status.css" />
     <link rel="stylesheet" href="/comms.css" />
+    <link rel="stylesheet" href="/vault.css" />
   </head>
   <body>
     <div class="bg-media" aria-hidden="true">
@@ -43,6 +44,7 @@
             <button type="button" class="hero-nav__link" data-enter="ad">AD Directory</button>
             <button type="button" class="hero-nav__link" data-enter="check">Check status</button>
             <button type="button" class="hero-nav__link" data-enter="comms">Secure comms</button>
+            <button type="button" class="hero-nav__link" data-enter="vault">Vault &amp; Audit</button>
             <button type="button" class="hero-nav__link" data-enter="audit">Audit chain</button>
           </div>
           <button type="button" class="hero-nav__cta" data-enter="cases">Open desk</button>
@@ -77,9 +79,10 @@
           <button type="button" class="mobile-menu__link" style="--i: 3" data-enter="ad">AD Directory</button>
           <button type="button" class="mobile-menu__link" style="--i: 4" data-enter="check">Check status</button>
           <button type="button" class="mobile-menu__link" style="--i: 5" data-enter="comms">Secure comms</button>
-          <button type="button" class="mobile-menu__link" style="--i: 6" data-admin-session>Analyst: Sign in</button>
-          <button type="button" class="mobile-menu__link" style="--i: 7" data-enter="audit">Audit chain</button>
-          <button type="button" class="mobile-menu__cta" style="--i: 8" data-enter="cases">Open desk</button>
+          <button type="button" class="mobile-menu__link" style="--i: 6" data-enter="vault">Vault &amp; Audit</button>
+          <button type="button" class="mobile-menu__link" style="--i: 7" data-admin-session>Analyst: Sign in</button>
+          <button type="button" class="mobile-menu__link" style="--i: 8" data-enter="audit">Audit chain</button>
+          <button type="button" class="mobile-menu__cta" style="--i: 9" data-enter="cases">Open desk</button>
         </div>
       </div>
 
@@ -166,6 +169,7 @@
           <button id="ad-tab" class="nav__link" type="button" aria-pressed="false">AD Directory</button>
           <button id="check-tab" class="nav__link" type="button" aria-pressed="false">Check status</button>
           <button id="comms-tab" class="nav__link" type="button" aria-pressed="false">Secure comms</button>
+          <button id="vault-tab" class="nav__link" type="button" aria-pressed="false">Vault &amp; Audit</button>
         </nav>
 
         <div class="topbar__actions">
@@ -328,6 +332,48 @@
         </section>
       </div>
     </main>
+  <main id="vault-view" class="shell" hidden>
+    <div class="vt-line"><h1>Vault &amp; Audit</h1><button id="vt-refresh" class="btn btn--outline">Refresh</button></div>
+    <div id="vt-strip"></div>
+    <div class="vt-line vt-tabs">
+      <button id="vt-docs" aria-pressed="true">Corporate Vault</button>
+      <button id="vt-audit" aria-pressed="false">Forensic Audit &amp; Custody</button>
+    </div>
+    <p id="vt-notice" role="status"></p>
+    <section id="vt-library">
+      <details class="vt-box"><summary>Upload &amp; encrypt</summary>
+        <form id="vt-upload" autocomplete="off">
+          <div class="vt-line">
+            <label>Title<input name="title" required maxlength="128"></label>
+            <label>File name<input name="file_name" required maxlength="160"></label>
+            <label>Classification<select name="classification"><option>internal</option><option selected>confidential</option><option>restricted</option></select></label>
+            <label>Owner ID<input name="owner_actor" required></label>
+            <label>Home branch<select name="home_branch"><option>CORPORATE</option><option>SCRANTON</option><option>STAMFORD</option><option>NASHUA</option></select></label>
+          </div>
+          <label>Document text · up to 64 KiB<textarea rows="4" name="content_text" required></textarea></label>
+          <button class="btn btn--outline">Upload &amp; encrypt</button>
+        </form>
+      </details>
+      <div class="vt-layout">
+        <div id="vt-list"></div>
+        <div id="vt-document" class="vt-box"></div>
+      </div>
+    </section>
+    <section id="vt-ledger" hidden>
+      <p>Local prototype · Analyst sign-in is an identity selector. CERT r4.2 has no passwords. Production requires SSO/OIDC, MFA and immutable WORM log replication.</p>
+      <div class="vt-box vt-line"><button id="vt-verify" class="btn btn--outline">Verify Audit Chain</button><span id="vt-result" role="status"></span></div>
+      <h2>Active investigations</h2><div class="vt-table" id="vt-cases"></div>
+      <h2>Forensic audit log</h2>
+      <form id="vt-filters" class="vt-line">
+        <label>Event<select name="event_type"><option value="">All events</option><option value="dashboard">Dashboard</option><option value="access">Access cut / restore</option><option value="case">Case custody</option><option value="vault">Vault</option><option value="comms">Comms</option><option value="branch">Branch trust</option></select></label>
+        <label>Actor ID<input name="actor"></label><label>Target ID<input name="target"></label>
+        <label>Outcome<select name="outcome"><option value="">All outcomes</option><option>allow</option><option>deny</option><option>info</option></select></label>
+        <button class="btn btn--outline">Filter</button>
+      </form>
+      <div class="vt-table" id="vt-events"></div>
+    </section>
+  </main>
+
   <main id="comms-view" class="shell" hidden>
     <header class="cm-row">
       <div>
@@ -588,6 +634,7 @@
     </dialog>
     <script type="module" src="/check-status.js"></script>
     <script type="module" src="/comms.js"></script>
+    <script type="module" src="/vault.js"></script>
     <script type="module" src="/directory.js"></script>
     <script type="module" src="/hero.js"></script>
     <script type="module" src="/app.js"></script>
