@@ -30,8 +30,8 @@ def check_fingerprint(
         if delta < 0:
             continue
 
-        item_actor = event_field(item, "actor")
-        if item_actor == event.actor:
+        item_actor = (event_field(item, "actor") or "").strip().upper()
+        if item_actor == event.actor.upper():
             actor_seen.add(item_fp)
             if delta <= policy.session_change_seconds:
                 candidate = (-delta, idx, item_fp, str(raw_ts))

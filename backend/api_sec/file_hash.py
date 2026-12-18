@@ -30,7 +30,7 @@ def normalize_hash(value: str | None) -> str | None:
 def _basename(name: str | None) -> str:
     if not name:
         return ""
-    cleaned = name.strip()
+    cleaned = name.strip().rstrip("/\\")
     if not cleaned:
         return ""
     return _PATH_SPLIT_RE.split(cleaned)[-1].strip()

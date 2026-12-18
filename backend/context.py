@@ -26,6 +26,9 @@ def build_context(folder, users, path):
                         (*row[:5], row[7], row[11]),
                     )
         c.execute("create index machine on context(pc,ts)")
+        c.execute(
+            "create index if not exists idx_context_source_actor on context(source, actor, ts)"
+        )
         c.execute("create table ranked(actor primary key)")
         c.executemany("insert into ranked values(?)", [(a,) for a in users])
         c.commit()

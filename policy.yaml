@@ -23,6 +23,7 @@ weights: {S0: 0.8, S1: 1.2, S2: 1.0, S3: 1.5, S4: 1.4}
 
 phishing:
   enabled: true
+  service_mailboxes: [staff@dtaa.com, support@dtaa.com, noreply@dtaa.com]
   protected_domains: [microsoft.com, office.com]
   brand_keywords: [DTAA, IT Support, HR, Security, Microsoft, Microsoft 365, Office 365]
   vip_roles: [Manager, Director, ITAdmin, VP, CEO, President]
@@ -32,10 +33,15 @@ phishing:
   lookalike_max_distance: 2
   urgency_keywords: [urgent, immediate action, final warning, act now, action required, expires in, within 24 hours, avoid losing access]
   credential_keywords: [verify credentials, password reset, sign in, confirm password, confirm your current credentials, current credentials, keep current password, password expires]
-  financial_keywords: [wire transfer, change bank details, payment reroute, invoice]
+  financial_keywords: [wire transfer, change bank details, payment reroute, invoice, bitcoin, ransom, crypto wallet]
   weights:
+    ad_unknown_internal_sender: 35
+    ad_sender_mismatch: 30
+    ad_departed_sender: 25
+    crypto_wallet_lure: 38
     multiple_from: 45
     dangerous_link: 45
+    urls_truncated: 10
     vip_external: 45
     brand_external: 35
     reply_mismatch: 15
@@ -64,3 +70,24 @@ phishing:
 api_sec:
   enabled: true
   enforcement_mode: enforce
+  enforce_departed_block: false
+  large_download_bytes: 26214400
+  bulk_egress_bytes: 104857600
+  bulk_egress_window_seconds: 900
+  after_hours_export_bytes: 10485760
+  standard_download_cap_bytes: 26214400
+  no_mfa_export_bytes: 10485760
+  over_query_window_seconds: 120
+  over_query_unique_threshold: 8
+  weights:
+    large_file_download: 45
+    bulk_egress_volume: 65
+    bulk_export_after_hours: 35
+    no_mfa_bulk_export: 65
+    authorized_over_query: 45
+    payload_hash_mismatch: 85
+    dual_approval_missing: 50
+    ad_role_violation: 70
+    ad_workstation_mismatch: 45
+    ad_departed_account: 80
+    role_download_cap: 55

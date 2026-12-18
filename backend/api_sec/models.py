@@ -1,10 +1,20 @@
 """Pydantic event schema and timestamp helpers for API security analysis."""
 
+import posixpath
 from datetime import UTC, datetime
 from typing import Any
+from urllib.parse import unquote
 from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+
+def canonical_target(endpoint: str) -> tuple[str, str]:
+    """Decode each component once without rewriting the recorded request."""
+    path, _, query = endpoint.partition("?")
+    if path.lower().startswith(("http://", "https://")):
+        path = path.partition("://")[2].partition("/")[2]
+    return posixpath.normpath("/" + unquote(path).lstrip("/")), unquote(query)
 
 
 def parse_ts(value: str) -> datetime:
@@ -37,11 +47,15 @@ class ApiEvent(BaseModel):
     actor: str = Field(min_length=1)
     method: str = "GET"
     endpoint: str = Field(min_length=1)
-    object_id: str | None = None
+    object_id: str | None = Field(default=None, max_length=512)
     token_owner: str | None = None
     object_owner: str | None = None
     status: int = Field(default=200, ge=100, le=599)
     device_fingerprint: str | None = None
+    pc: str | None = None
+    response_bytes: int | None = Field(default=None, ge=0, le=9223372036854775807)
+    mfa_verified: bool | None = None
+    payload_sha256: str | None = None
     file_hash: str | None = None
     file_name: str | None = None
     source_ip: str | None = None
@@ -55,8 +69,10 @@ class ApiEvent(BaseModel):
     @field_validator("ts")
     @classmethod
     def validate_ts(cls, value: str) -> str:
-        parse_ts(value)
-        return value.strip()
+        try:
+            return parse_ts(value).isoformat().replace("+00:00", "Z")
+        except OverflowError as exc:
+            raise ValueError("Timestamp outside UTC range") from exc
 
     @field_validator("method")
     @classmethod

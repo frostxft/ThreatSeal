@@ -9,6 +9,8 @@
     <link rel="stylesheet" href="/visuals.css" />
     <link rel="stylesheet" href="/phishing.css" />
     <link rel="stylesheet" href="/api-sec.css" />
+    <link rel="stylesheet" href="/directory.css" />
+    <link rel="stylesheet" href="/check-status.css" />
   </head>
   <body>
     <div class="bg-media" aria-hidden="true">
@@ -37,6 +39,8 @@
             <button type="button" class="hero-nav__link" data-enter="cases">Cases</button>
             <button type="button" class="hero-nav__link" data-enter="email" hidden>Email threats</button>
             <button type="button" class="hero-nav__link" data-enter="api" hidden>API security</button>
+            <button type="button" class="hero-nav__link" data-enter="ad">AD Directory</button>
+            <button type="button" class="hero-nav__link" data-enter="check">Check status</button>
             <button type="button" class="hero-nav__link" data-enter="audit">Audit chain</button>
           </div>
           <button type="button" class="hero-nav__cta" data-enter="cases">Open desk</button>
@@ -68,8 +72,11 @@
           <button type="button" class="mobile-menu__link" style="--i: 0" data-enter="cases">Cases</button>
           <button type="button" class="mobile-menu__link" style="--i: 1" data-enter="email" hidden>Email threats</button>
           <button type="button" class="mobile-menu__link" style="--i: 2" data-enter="api" hidden>API security</button>
-          <button type="button" class="mobile-menu__link" style="--i: 3" data-enter="audit">Audit chain</button>
-          <button type="button" class="mobile-menu__cta" style="--i: 4" data-enter="cases">Open desk</button>
+          <button type="button" class="mobile-menu__link" style="--i: 3" data-enter="ad">AD Directory</button>
+          <button type="button" class="mobile-menu__link" style="--i: 4" data-enter="check">Check status</button>
+          <button type="button" class="mobile-menu__link" style="--i: 5" data-admin-session>Analyst: Sign in</button>
+          <button type="button" class="mobile-menu__link" style="--i: 6" data-enter="audit">Audit chain</button>
+          <button type="button" class="mobile-menu__cta" style="--i: 7" data-enter="cases">Open desk</button>
         </div>
       </div>
 
@@ -135,7 +142,7 @@
           <span class="brand__chip">[ INVESTIGATION DESK ]</span>
         </a>
 
-        <nav id="views" class="nav" aria-label="Investigation views" hidden>
+        <nav id="views" class="nav" aria-label="Investigation views">
           <button
             id="cases-tab"
             class="nav__link"
@@ -153,9 +160,12 @@
             Email threats
           </button>
           <button id="api-tab" class="nav__link" type="button" aria-pressed="false" hidden>API security</button>
+          <button id="ad-tab" class="nav__link" type="button" aria-pressed="false">AD Directory</button>
+          <button id="check-tab" class="nav__link" type="button" aria-pressed="false">Check status</button>
         </nav>
 
         <div class="topbar__actions">
+          <button type="button" id="admin-session-btn" data-admin-session>Analyst: Sign in</button>
           <button
             id="audit-chain-btn"
             class="btn btn--outline"
@@ -314,6 +324,63 @@
         </section>
       </div>
     </main>
+  <main id="check-view" class="shell" hidden>
+    <section class="check-panel">
+      <div class="check-head">
+        <h1>Check status</h1>
+        <input type="search" id="check-search" placeholder="Search name or ID" aria-label="Find employee">
+        <select id="check-account" aria-label="Employee"></select>
+      </div>
+      <div id="check-profile"></div>
+      <div class="check-head">
+        <div id="check-state" role="status"></div>
+        <button id="check-toggle" class="btn btn--outline btn--sm" disabled>Cut access</button>
+      </div>
+      <details id="check-audit"><summary>Quarantine history</summary><ol></ol></details>
+    </section>
+    <div class="check-grid">
+      <form id="check-builder" class="check-panel">
+        <h2>Request builder</h2>
+        <label>Account<select id="check-actor" required></select></label>
+        <label>Endpoint<select id="check-endpoint"></select></label>
+        <label>PC override<input id="check-pc" maxlength="64" placeholder="Use usual workstation"></label>
+        <div class="check-head">
+          <label><input type="checkbox" id="check-strict"> Strict offboarding check</label>
+          <label><input type="checkbox" id="check-mfa" checked> MFA verified</label>
+          <label><input type="checkbox" id="check-tamper"> Tampered payload</label>
+        </div>
+        <div class="check-head">
+          <h3>Raw HTTP Request</h3>
+          <button id="check-send" type="submit" class="btn btn--solid" disabled>Send Request</button>
+        </div>
+        <pre id="check-request"></pre>
+      </form>
+      <section class="check-panel" aria-live="polite">
+        <h2>Live response</h2>
+        <div id="check-result">Send a request to inspect the gate decision.</div>
+        <h3>Raw HTTP Response</h3>
+        <pre id="check-response">Awaiting request</pre>
+        <small>Simulated HTTP exchange. The access gate evaluates policy locally without sending the operation to a host.</small>
+      </section>
+    </div>
+  </main>
+  <main id="ad-view" class="shell" hidden>
+    <p id="ad-summary" role="status"></p>
+    <div class="desk">
+      <aside class="queue-pane">
+        <div class="ad-controls">
+          <input id="ad-search" class="input-line" type="search" placeholder="Name, ID, email or PC" aria-label="Search employees">
+          <select id="ad-role" class="select-line" aria-label="Role"><option value="">All roles</option></select>
+          <select id="ad-status" class="select-line" aria-label="Status"><option value="">All statuses</option>
+            <option value="active">Active</option><option value="departed">Departed</option>
+            <option value="quarantined">Quarantined</option><option value="privileged">Privileged</option>
+          </select>
+        </div>
+        <div id="ad-list" class="queue-list"></div>
+      </aside>
+      <section id="ad-card" aria-live="polite"></section>
+    </div>
+  </main>
   <main id="api-sec-view" class="shell" hidden>
     <div class="apisec-header">
       <div>
@@ -325,6 +392,14 @@
         <button id="apisec-check-btn" class="btn btn--sm btn--outline" type="button" aria-pressed="false">Check HTTP / hash</button>
         <button id="apisec-clear-btn" class="btn btn--sm btn--outline" type="button">Clear simulated</button>
       </div>
+    </div>
+    <div class="api-modes">
+      <button id="api-access" aria-pressed="true">Unauthorised access<small>API alerts and simulated requests</small></button>
+      <button id="api-internal" aria-pressed="false">Internal activities<small>Workstation handoffs, offboarding and sustained transfers</small></button>
+    </div>
+    <div id="internal-panel" hidden>
+      <select id="internal-kind" aria-label="Activity type"><option value="all">All activities</option><option value="handoff">Workstation handoffs</option><option value="offboarding">Offboarding</option><option value="drip">Sustained activity</option></select>
+      <div id="internal-list" aria-live="polite"></div>
     </div>
     <div class="apisec-layout">
       <div class="apisec-panel">
@@ -453,6 +528,17 @@
     </footer>
     </div>
 
+    <dialog id="admin-modal" aria-labelledby="admin-title">
+      <form method="dialog" class="check-head">
+        <h2 id="admin-title">Admin sign-in</h2>
+        <button class="btn btn--outline btn--sm">Close</button>
+      </form>
+      <p>Select a privileged account to attribute local quarantine actions in this tab. Identity is self-selected and unverified.</p>
+      <div id="admin-entries"></div>
+      <button type="button" id="admin-out" class="btn btn--outline btn--sm">Sign out</button>
+    </dialog>
+    <script type="module" src="/check-status.js"></script>
+    <script type="module" src="/directory.js"></script>
     <script type="module" src="/hero.js"></script>
     <script type="module" src="/app.js"></script>
     <script type="module" src="/phishing.js"></script>

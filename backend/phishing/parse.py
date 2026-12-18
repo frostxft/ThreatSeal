@@ -58,6 +58,7 @@ class Links(HTMLParser):
 
     def handle_starttag(self, tag, attrs):
         if tag == "a":
+            self.handle_endtag("a")
             self.href = dict(attrs).get("href")
             self.anchor = []
 
@@ -65,6 +66,10 @@ class Links(HTMLParser):
         if tag == "a" and self.href:
             self.links.append((self.href, " ".join(self.anchor).strip()))
             self.href = None
+
+    def close(self):
+        super().close()
+        self.handle_endtag("a")
 
     def handle_data(self, data):
         self.text.append(data)
@@ -98,7 +103,7 @@ def auth_claims(value):
 DANGEROUS_SCHEMES = {"javascript", "data", "vbscript"}
 
 
-def urls(text, anchors):
+def urls(text, anchors, *, overflow=None):
     result = []
     seen = set()
     for raw, visible in [
@@ -119,6 +124,12 @@ def urls(text, anchors):
         if (raw, visible) in seen:
             continue
         seen.add((raw, visible))
+        if len(result) >= 100:
+            if overflow is not None:
+                overflow["urls_truncated"] = True
+                if parsed.scheme in DANGEROUS_SCHEMES:
+                    overflow["dangerous_scheme"] = parsed.scheme
+            continue
         claim = VisibleDomain.match(visible)
         result.append(
             {
@@ -129,8 +140,18 @@ def urls(text, anchors):
                 "visible_domain": normalize(claim[1]) if claim else None,
             }
         )
-        if len(result) >= 100:
-            break
+    return result
+
+
+def unique(items, limit):
+    seen = set()
+    result = []
+    for item in items:
+        if item not in seen:
+            seen.add(item)
+            result.append(item)
+            if len(result) >= limit:
+                break
     return result
 
 
@@ -140,28 +161,43 @@ def parse_email(payload):
     anchors = []
     if payload.raw_eml is not None:
         msg = message_from_string(payload.raw_eml, policy=policy.default)
-        all_from = []
         from_headers = msg.get_all("From", [])
-        for header in from_headers:
-            addresses = getattr(header, "addresses", ())
-            all_from.extend(
-                (a.display_name, a.addr_spec) for a in addresses if domain(a.addr_spec)
+        all_from = unique(
+            (
+                (a.display_name, a.addr_spec)
+                for h in from_headers
+                for a in getattr(h, "addresses", ())
+                if domain(a.addr_spec)
+            ),
+            100,
+        )
+        for header, key in (("Reply-To", "reply_to"), ("Return-Path", "return_path")):
+            addresses = [
+                addr
+                for h in msg.get_all(header, [])
+                for _, addr in getaddresses([str(h)])
+                if addr
+            ]
+            fields[key] = addresses[0] if addresses else ""
+            fields[key + "_domains"] = list(
+                dict.fromkeys(domain(addr) for addr in addresses)
             )
         name, address = next(iter(all_from), ("", ""))
         fields["from_header_count"] = len(from_headers)
         fields.update(
             from_addr=address,
             display_name=name,
-            reply_to=mailbox(str(msg.get("Reply-To", "")))[1],
-            return_path=mailbox(str(msg.get("Return-Path", "")))[1],
             subject=str(msg.get("Subject", "")),
-            to=[
-                addr
-                for _, addr in getaddresses(
-                    [str(x) for k in ("To", "Cc") for x in msg.get_all(k, [])]
-                )
-                if addr
-            ],
+            to=unique(
+                (
+                    addr
+                    for _, addr in getaddresses(
+                        [str(x) for k in ("To", "Cc") for x in msg.get_all(k, [])]
+                    )
+                    if addr
+                ),
+                500,
+            ),
             auth_results="\n".join(
                 str(x) for x in msg.get_all("Authentication-Results", [])
             ),
@@ -169,7 +205,11 @@ def parse_email(payload):
         )
         for part in msg.walk():
             name = part.get_filename()
-            if name:
+            if (
+                name
+                and len(fields["attachments"]) < 100
+                and name not in fields["attachments"]
+            ):
                 fields["attachments"].append(name)
             if name or part.get_content_disposition() == "attachment":
                 continue
@@ -183,7 +223,7 @@ def parse_email(payload):
         parts.append(
             (
                 "text/html"
-                if re.search(r"<a\s", fields["body"], re.IGNORECASE)
+                if re.search(r"<a[\s/>]", fields["body"], re.IGNORECASE)
                 else "text/plain",
                 fields["body"],
             )
@@ -203,11 +243,12 @@ def parse_email(payload):
         if kind == "text/html":
             parser = Links()
             parser.feed(content)
+            parser.close()
             text.append(" ".join(parser.text))
             anchors.extend(parser.links)
         else:
             text.append(content)
     fields["body"] = "\n".join(text)
     fields["auth"] = auth_claims(fields.pop("auth_results"))
-    fields["urls"] = urls(fields["body"], anchors)
+    fields["urls"] = urls(fields["body"], anchors, overflow=fields)
     return fields

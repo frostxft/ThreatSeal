@@ -1,3 +1,4 @@
+import {updateQuarantine} from "./admin-session.js";
 const el = (id) => document.getElementById(id);
 
 const add = (parent, tag, text = "", cls = "") => {
@@ -288,7 +289,17 @@ function init() {
     ].filter(Boolean);
     add(inspectionEl, "p", metaParts.join(" · "), "apisec-meta");
 
+    const badges = add(inspectionEl, "div", "", "apisec-pills");
+    if (item.response_bytes != null)
+      add(badges, "span", (item.response_bytes / 1048576).toFixed(1) + " MB", "apisec-pill");
+    if (item.mfa_verified === false) add(badges, "span", "No MFA", "apisec-pill high");
+    if (item.reasons?.some((r) => r.code === "payload_hash_mismatch"))
+      add(badges, "span", "Payload mismatch", "apisec-pill high");
     const actRow = add(inspectionEl, "div", "", "apisec-actions");
+    if (item.actor && item.actor !== "unknown") {
+      const profile = add(actRow, "a", "View AD profile", "btn btn--outline btn--sm");
+      profile.href = "/?view=ad&actor=" + encodeURIComponent(item.actor);
+    }
     if (typeof item.linked_case_url === "string" && item.linked_case_url.startsWith("/?actor=")) {
       const link = add(actRow, "a", "Open linked investigation", "apisec-case-link");
       link.href = item.linked_actor
@@ -298,34 +309,31 @@ function init() {
     if (item.actor && item.actor !== "unknown") {
       const qBtn = add(actRow, "button", "Cut access (Quarantine)", "apisec-quarantine-btn");
       qBtn.type = "button";
-      api("/quarantine")
-        .then((list) => {
-          const active = Array.isArray(list) && list.some((q) => q.actor === item.actor);
-          qBtn.dataset.active = active ? "1" : "0";
-          qBtn.textContent = active ? "Release quarantine" : "Cut access (Quarantine)";
-        })
-        .catch(() => {});
-      qBtn.addEventListener("click", async () => {
+      async function syncQuarantine() {
         qBtn.disabled = true;
         try {
-          if (qBtn.dataset.active === "1") {
-            await api("/quarantine/" + encodeURIComponent(item.actor), { method: "DELETE" });
-            qBtn.dataset.active = "0";
-            qBtn.textContent = "Cut access (Quarantine)";
-          } else {
-            await api("/quarantine/" + encodeURIComponent(item.actor), {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ reason: item.top_reason || "Quarantined from API alert" }),
-            });
-            qBtn.dataset.active = "1";
-            qBtn.textContent = "Release quarantine";
-          }
-          await refreshSummary();
-        } finally {
+          const { active } = await api("/quarantine/" + encodeURIComponent(item.actor));
+          qBtn.dataset.active = active ? "1" : "0";
+          qBtn.textContent = active ? "Release quarantine" : "Cut access (Quarantine)";
           qBtn.disabled = false;
+        } catch {
+          qBtn.textContent = "Status unavailable";
         }
-      });
+      }
+      syncQuarantine();
+      qBtn.onclick = async () => {
+        qBtn.disabled = true;
+        try {
+          if (await updateQuarantine(item.actor, qBtn.dataset.active === "1", item.top_reason)) {
+            await refreshSummary();
+          }
+        } catch (error) {
+          add(actRow, "small", error.message);
+        } finally {
+          await syncQuarantine();
+        }
+      };
+      apiTab.onclick = syncQuarantine;
     }
 
     if (item.matched_file) {
@@ -928,3 +936,46 @@ function init() {
 }
 
 init();
+
+const internalPanel = el("internal-panel");
+let internalRequest = 0;
+async function showActivities(internal) {
+  const request = ++internalRequest;
+  internalPanel.hidden = !internal;
+  document.querySelector(".apisec-layout").hidden = internal;
+  el("api-access").setAttribute("aria-pressed", String(!internal));
+  el("api-internal").setAttribute("aria-pressed", String(internal));
+  if (!internal) return;
+  const list = el("internal-list");
+  list.textContent = "Reviewing recorded activity…";
+  try {
+    const records = await api("/internal-threats?kind=" + el("internal-kind").value);
+    if (request !== internalRequest) return;
+    list.replaceChildren();
+    if (!records.length) list.textContent = "No matching internal activity.";
+    for (const row of records) {
+      const box = add(list, "article", "", "apisec-panel");
+      add(box, "strong", row.title);
+      add(box, "span", row.severity, "apisec-pill " + row.severity);
+      add(
+        box,
+        "p",
+        [row.display_name || row.actor, row.role, row.ts, row.related_name]
+          .filter(Boolean)
+          .join(" · "),
+        "apisec-meta",
+      );
+      add(box, "p", row.summary);
+      if (row.linked_case_url)
+        add(box, "a", "Open linked investigation", "apisec-case-link").href = row.linked_case_url;
+      add(box, "a", "View AD profile", "apisec-case-link").href =
+        "/?view=ad&actor=" + encodeURIComponent(row.actor);
+    }
+  } catch (e) {
+    if (request === internalRequest) list.textContent = e.message;
+  }
+}
+el("api-internal").onclick = () => showActivities(true);
+el("internal-kind").onchange = () => showActivities(true);
+for (const id of ["api-access", "apisec-sim-btn", "apisec-check-btn"])
+  el(id).addEventListener("click", () => showActivities(false));

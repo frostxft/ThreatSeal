@@ -2,16 +2,23 @@
 
 import re
 
-from .models import ApiEvent, event_field, parse_ts
+from .models import ApiEvent, canonical_target, event_field, parse_ts
 from .policy import ApiSecPolicy
 
-_TRAILING_INT_RE = re.compile(r"^(.*?)(\d+)$")
 _UUID_RE = re.compile(
     r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.IGNORECASE
 )
 _HEX_ID_RE = re.compile(r"^[0-9a-f]{8,}$", re.IGNORECASE)
 _PREFIX_INT_RE = re.compile(r"^[a-zA-Z]{1,16}[-_]\d+$")
 _DENIED_STATUSES = frozenset({401, 403, 404})
+
+
+def numeric_suffix(value: str):
+    prefix = value.rstrip("0123456789")
+    size = len(value) - len(prefix)
+    if 0 < size <= 32:
+        return prefix, int(value[-size:])
+    return None
 
 
 def is_id_segment(segment: str) -> bool:
@@ -29,7 +36,7 @@ def is_id_segment(segment: str) -> bool:
 
 def endpoint_prefix(endpoint: str, object_id: str | None = None) -> str:
     """Normalize an endpoint path to its collection prefix without trailing ID."""
-    path = endpoint.split("?", 1)[0].rstrip("/")
+    path = canonical_target(endpoint)[0].rstrip("/")
     if not path:
         return "/"
     parts = path.split("/")
@@ -61,8 +68,8 @@ def _longest_consecutive_run(numbers: set[int]) -> list[int]:
 
 def check_bola(event: ApiEvent, history: list[dict], policy: ApiSecPolicy, add) -> None:
     """Evaluate BOLA authorization, enumeration, sequential ID, and 403->200 rules."""
-    caller = event.token_owner or event.actor
-    if event.object_owner and caller != event.object_owner:
+    caller = (event.token_owner or event.actor).strip().upper()
+    if event.object_owner and caller != event.object_owner.strip().upper():
         add(
             "bola_owner_mismatch",
             "bola",
@@ -106,7 +113,7 @@ def check_bola(event: ApiEvent, history: list[dict], policy: ApiSecPolicy, add) 
     for item in history:
         if event_field(item, "id") == event.id:
             continue
-        if event_field(item, "actor") != event.actor:
+        if (event_field(item, "actor") or "").strip().upper() != event.actor.upper():
             continue
         raw_ts = event_field(item, "ts")
         if not raw_ts:
@@ -138,14 +145,14 @@ def check_bola(event: ApiEvent, history: list[dict], policy: ApiSecPolicy, add) 
                 },
             )
 
-        match = _TRAILING_INT_RE.match(str(event.object_id))
+        match = numeric_suffix(str(event.object_id))
         if match:
-            prefix = match.group(1)
-            by_num: dict[int, str] = {int(match.group(2)): str(event.object_id)}
+            prefix, number = match
+            by_num: dict[int, str] = {number: str(event.object_id)}
             for obj_id in distinct_ids:
-                other = _TRAILING_INT_RE.match(obj_id)
-                if other and other.group(1) == prefix:
-                    by_num[int(other.group(2))] = obj_id
+                other = numeric_suffix(obj_id)
+                if other and other[0] == prefix:
+                    by_num[other[1]] = obj_id
             run = _longest_consecutive_run(set(by_num))
             if len(run) >= policy.sequential_min_run:
                 run_labels = [by_num[num] for num in run]
@@ -166,7 +173,7 @@ def check_bola(event: ApiEvent, history: list[dict], policy: ApiSecPolicy, add) 
                     },
                 )
 
-    if event.status == 200:
+    if 200 <= event.status < 300:
         prefix = endpoint_prefix(event.endpoint, event.object_id)
         prior_denied = []
         for item in same_actor_window:
@@ -189,7 +196,7 @@ def check_bola(event: ApiEvent, history: list[dict], policy: ApiSecPolicy, add) 
                 "bola_403_to_200",
                 "bola",
                 (
-                    f"Actor {event.actor} received HTTP 200 on {prefix} after "
+                    f"Actor {event.actor} received HTTP {event.status} on {prefix} after "
                     f"{len(prior_denied)} denied responses (401/403/404) within {window}s."
                 ),
                 {

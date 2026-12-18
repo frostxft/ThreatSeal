@@ -1,0 +1,212 @@
+.topbar__inner {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.topbar .nav__link {
+  padding-inline: 10px;
+  letter-spacing: 0.08em;
+}
+#admin-session-btn {
+  font: 12px var(--font-mono);
+  padding: 9px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 24px;
+  max-width: 32vw;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#admin-session-btn:hover,
+#admin-entries button:hover {
+  background: var(--fill-hover);
+}
+#admin-modal {
+  margin: auto;
+  width: min(480px, 94vw);
+  background: #0d0d10;
+  color: var(--text);
+  padding: 22px;
+  border: 1px solid var(--line-strong);
+}
+#admin-modal::backdrop {
+  background: rgba(0, 0, 0, 0.78);
+}
+#admin-modal p,
+#check-view small,
+#check-profile {
+  color: var(--text-dim);
+  font-size: 13px;
+  line-height: 1.6;
+}
+#admin-modal p {
+  margin: 15px 0;
+}
+#admin-entries {
+  max-height: 50vh;
+  overflow: auto;
+  margin-bottom: 14px;
+}
+#admin-entries button {
+  display: block;
+  width: 100%;
+  padding: 13px;
+  text-align: left;
+  border-top: 1px solid var(--line);
+  font: 13px var(--font-mono);
+}
+.check-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.check-head h1,
+.check-head h2,
+.check-head h3,
+#check-state {
+  margin-right: auto;
+}
+#check-view h1 {
+  font-size: 25px;
+  font-weight: 500;
+}
+#check-view h2,
+#admin-modal h2 {
+  font-size: 20px;
+  font-weight: 500;
+}
+#check-view h3,
+#check-audit summary {
+  font: 12px var(--font-mono);
+  color: var(--text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+.check-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 16px;
+}
+.check-panel {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  padding: clamp(16px, 2vw, 26px);
+  display: grid;
+  gap: 16px;
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+#check-view label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--text-dim);
+}
+#check-view form > label {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+}
+#check-view select,
+#check-view input:not([type="checkbox"]) {
+  border: 1px solid var(--line-strong);
+  background: #101013;
+  color: var(--text);
+  padding: 10px;
+  max-width: 100%;
+  min-width: 0;
+  font: 13px var(--font-mono);
+}
+#check-view input[type="checkbox"] {
+  appearance: auto;
+  accent-color: white;
+}
+#check-view pre {
+  font: 13px/1.6 var(--font-mono);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  padding: 16px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+#check-audit summary {
+  cursor: pointer;
+}
+#check-audit ol {
+  max-height: 160px;
+  overflow: auto;
+  list-style: none;
+}
+#check-audit li {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  font: 12px/1.6 var(--font-mono);
+}
+.check-ok,
+.check-deny {
+  display: inline-block;
+  padding: 7px 10px;
+  font: 600 13px var(--font-mono);
+}
+.check-ok {
+  color: var(--ok);
+  background: var(--ok-bg);
+}
+.check-deny {
+  color: var(--danger);
+  background: var(--danger-bg);
+}
+#check-state p,
+#check-result p {
+  margin-top: 12px;
+  line-height: 1.5;
+}
+.check-headline {
+  font-weight: 500;
+  color: var(--text);
+}
+.check-reasons {
+  list-style: disc;
+  margin: 10px 0 0 18px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.check-reasons li {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-dim);
+}
+.check-pts {
+  font: 500 12px var(--font-mono);
+  color: var(--text-dimmer);
+}
+@media (max-width: 1400px) {
+  .topbar .brand__chip {
+    display: none;
+  }
+}
+@media (max-width: 1170px) {
+  .topbar__inner {
+    padding-block: 10px;
+  }
+  .topbar .nav {
+    order: 3;
+    width: 100%;
+  }
+  .topbar .nav__link {
+    padding-block: 8px;
+  }
+}
+@media (max-width: 800px) {
+  .check-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #admin-session-btn {
+    max-width: 53vw;
+  }
+}

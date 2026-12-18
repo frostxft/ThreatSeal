@@ -16,6 +16,18 @@ from .policy import ARCHITECTURE_SAMPLE, ROSTER_SAMPLE, ApiSecPolicy
 
 SCENARIOS: list[dict[str, str]] = [
     {
+        "id": "large_download_exposure",
+        "title": "Large export and split downloads",
+        "description": "Three small reads, a 48 MB export and three 40 MB downloads.",
+        "expected_verdict": "high",
+    },
+    {
+        "id": "snowflake_no_mfa_export",
+        "title": "Warehouse export without MFA",
+        "description": "A new device requests a 60 MB export without verified MFA.",
+        "expected_verdict": "high",
+    },
+    {
         "id": "roster_renamed",
         "title": "Client roster · same SHA-256, different name",
         "description": "Compare the protected roster with a copy named Meeting-Notes.csv.",
@@ -145,6 +157,8 @@ def _make_event(
     device_fingerprint: str,
     source_ip: str = "10.24.12.18",
     user_agent: str = _USUAL_UA,
+    response_bytes: int | None = None,
+    mfa_verified: bool | None = None,
     file_hash: str | None = None,
     file_name: str | None = None,
 ) -> ApiEvent:
@@ -158,6 +172,8 @@ def _make_event(
         object_owner=object_owner,
         status=status,
         device_fingerprint=device_fingerprint,
+        response_bytes=response_bytes,
+        mfa_verified=mfa_verified,
         file_hash=file_hash,
         file_name=file_name,
         source_ip=source_ip,
@@ -185,6 +201,35 @@ def generate_scenario(
     usual_fp = f"fp-{normalized_actor.lower()}-ws01"
     peers = _coworkers_for(normalized_actor)
     events: list[ApiEvent] = []
+
+    if scenario in {"large_download_exposure", "snowflake_no_mfa_export"}:
+        warehouse = scenario == "snowflake_no_mfa_export"
+        steps = [("workspace/profile", 1024)]
+        if warehouse:
+            steps.append(("export/warehouse-dump", 60 * 1048576))
+        else:
+            steps.extend(
+                [
+                    ("workspace/notes", 2048),
+                    ("workspace/team", 4096),
+                    ("export/customers.csv", 48 * 1048576),
+                ]
+            )
+            steps.extend((f"files/archive-{i}.zip", 40 * 1048576) for i in range(1, 4))
+        for index, (path, size) in enumerate(steps):
+            switched = warehouse and index > 0
+            events.append(
+                _make_event(
+                    scenario=scenario,
+                    ts=start + timedelta(seconds=45 * index),
+                    actor=normalized_actor,
+                    endpoint="/api/v1/" + path,
+                    device_fingerprint="fp-new-warehouse" if switched else usual_fp,
+                    response_bytes=size,
+                    mfa_verified=not switched,
+                )
+            )
+        return events
 
     if scenario in {"roster_renamed", "blueprint_renamed", "roster_edited"}:
         sample = (

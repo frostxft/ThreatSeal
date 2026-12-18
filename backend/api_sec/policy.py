@@ -15,6 +15,17 @@ def _synthetic_sha256(seed: bytes) -> str:
 
 DEFAULT_WEIGHTS: dict[str, int] = {
     "bola_owner_mismatch": 55,
+    "large_file_download": 45,
+    "bulk_egress_volume": 65,
+    "bulk_export_after_hours": 35,
+    "no_mfa_bulk_export": 65,
+    "authorized_over_query": 45,
+    "payload_hash_mismatch": 85,
+    "dual_approval_missing": 50,
+    "ad_role_violation": 70,
+    "ad_workstation_mismatch": 45,
+    "ad_departed_account": 80,
+    "role_download_cap": 55,
     "bola_cross_tenant": 60,
     "bola_enumeration": 40,
     "bola_sequential_ids": 35,
@@ -34,11 +45,11 @@ DEFAULT_WEIGHTS: dict[str, int] = {
 class SensitiveFile(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
-    sha256: str
-    name: str
-    classification: str
-    owner: str
-    description: str = ""
+    sha256: str = Field(max_length=128)
+    name: str = Field(max_length=512)
+    classification: str = Field(max_length=128)
+    owner: str = Field(max_length=128)
+    description: str = Field(default="", max_length=4096)
 
     @field_validator("sha256")
     @classmethod
@@ -130,6 +141,16 @@ class ApiSecPolicy(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
     enabled: bool = True
+    enforce_departed_block: bool = False
+    large_download_bytes: int = Field(default=26214400, gt=0)
+    bulk_egress_bytes: int = Field(default=104857600, gt=0)
+    bulk_egress_window_seconds: int = Field(default=900, gt=0)
+    after_hours_export_bytes: int = Field(default=10485760, gt=0)
+    standard_download_cap_bytes: int = Field(default=26214400, gt=0)
+    no_mfa_export_bytes: int = Field(default=10485760, gt=0)
+    over_query_window_seconds: int = Field(default=120, gt=0)
+    over_query_unique_threshold: int = Field(default=8, gt=0)
+
     enforcement_mode: Literal["monitor", "enforce"] = "enforce"
     enum_window_seconds: int = Field(default=60, gt=0)
     enum_unique_threshold: int = Field(default=5, ge=1)
@@ -147,6 +168,7 @@ class ApiSecPolicy(BaseModel):
 
     @model_validator(mode="after")
     def check_thresholds(self) -> "ApiSecPolicy":
+        self.weights = {**DEFAULT_WEIGHTS, **self.weights}
         bands = self.verdict_thresholds
         if (
             set(bands) != {"medium", "high"}

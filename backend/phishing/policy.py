@@ -4,6 +4,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 class PhishingPolicy(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
 
+    service_mailboxes: list[str] = Field(default_factory=list)
     enabled: bool = False
     protected_domains: list[str] = Field(default_factory=list)
     brand_keywords: list[str] = Field(default_factory=list)

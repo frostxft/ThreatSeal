@@ -392,7 +392,7 @@ class ApiSecEndpointsTests(unittest.TestCase):
             with TestClient(create_app(db_path)) as client:
                 scenarios = client.get("/v1/api-sec/scenarios")
                 self.assertEqual(scenarios.status_code, 200)
-                self.assertEqual(len(scenarios.json()), 9)
+                self.assertEqual(len(scenarios.json()), 11)
 
                 benign = client.post(
                     "/v1/api-sec/generate",

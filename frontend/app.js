@@ -305,6 +305,11 @@ function eventRow(event, hit, currentActor, currentDay) {
   }
 
   row.append(summaryLine, metaLine);
+  if (event.source === "email" && event.id) {
+    const link = el("a", "Inspect email", "btn btn--outline btn--sm");
+    link.href = "/?view=email&id=" + encodeURIComponent(event.id);
+    row.append(link);
+  }
 
   if (event.detail && event.summary && event.detail !== event.summary) {
     const raw = el("details", null, "mono-dim");
@@ -347,9 +352,14 @@ async function openCase(rawActor, day) {
   queue.scrollTop = prevScroll;
 
   const url = new URL(location.href);
-  url.searchParams.set("actor", actor);
-  if (targetDay) url.searchParams.set("day", targetDay);
-  history.replaceState(null, "", url);
+  const view = document.getElementById("case-view");
+  view.dataset.actor = actor;
+  view.dataset.day = targetDay;
+  if (!view.hidden && !url.searchParams.has("view")) {
+    url.searchParams.set("actor", actor);
+    if (targetDay) url.searchParams.set("day", targetDay);
+    history.replaceState(null, "", url);
+  }
 
   detail.replaceChildren(el("p", "Loading records…", "empty-note"));
 
@@ -400,7 +410,9 @@ async function openCase(rawActor, day) {
     if (subParts.length) {
       titleBlock.append(el("p", subParts.join(" · "), "case-subtitle mono-dim"));
     }
-    header.append(titleBlock);
+    const adLink = el("a", "View AD profile", "btn btn--outline btn--sm");
+    adLink.href = "/?view=ad&actor=" + encodeURIComponent(actor);
+    header.append(titleBlock, adLink);
 
     // Date bar & export controls
     const dateBar = el("div", null, "date-bar");

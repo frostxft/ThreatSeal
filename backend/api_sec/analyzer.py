@@ -6,7 +6,7 @@ from urllib.parse import urlencode
 from .bola import check_bola, is_id_segment
 from .file_hash import check_file_hash, normalize_hash
 from .fingerprint import check_fingerprint
-from .models import ApiEvent, parse_ts, utc_now_iso
+from .models import ApiEvent, canonical_target, event_field, parse_ts, utc_now_iso
 from .policy import ApiSecPolicy
 
 _SUSPICIOUS_PATH_SEGMENTS = frozenset(
@@ -87,6 +87,11 @@ _PLAIN_TITLES: dict[str, str] = {
     "http_suspicious_query": "Request included suspicious query parameters",
     "http_scanner_ua": "Automated security scanner user agent detected",
     "http_unsafe_method": "Used a data-modifying or risky HTTP method",
+    "no_mfa_bulk_export": "Bulk export or download without verified MFA",
+    "large_file_download": "Large single-file download",
+    "bulk_egress_volume": "Cumulative download volume exceeded threshold",
+    "bulk_export_after_hours": "After-hours bulk export",
+    "authorized_over_query": "Excessive authorized record queries",
 }
 
 
@@ -199,8 +204,10 @@ def _plain_summary(
 def _collector(policy: ApiSecPolicy, directory: dict | None):
     reasons: dict[str, dict] = {}
 
-    def add(code: str, category: str, explanation: str, evidence: dict) -> None:
-        points = policy.weights.get(code, 0)
+    def add(
+        code: str, category: str, explanation: str, evidence: dict, override=None
+    ) -> None:
+        points = override if override is not None else policy.weights.get(code, 0)
         if points and code not in reasons:
             severity = "high" if points >= 35 else "medium" if points >= 15 else "low"
             reasons[code] = {
@@ -270,7 +277,7 @@ def parse_raw_http(raw: str) -> ApiEvent:
 
     object_id = headers.get("x-object-id") or None
     if object_id is None:
-        path = endpoint.split("?", 1)[0].rstrip("/")
+        path = canonical_target(endpoint)[0].rstrip("/")
         if path:
             trailing = path.split("/")[-1]
             if is_id_segment(trailing):
@@ -289,6 +296,10 @@ def parse_raw_http(raw: str) -> ApiEvent:
         object_owner=headers.get("x-object-owner") or None,
         status=status,
         device_fingerprint=headers.get("x-device-fingerprint") or None,
+        pc=headers.get("x-pc"),
+        response_bytes=headers.get("x-response-bytes", headers.get("content-length")),
+        mfa_verified=headers.get("x-mfa-verified"),
+        payload_sha256=headers.get("x-payload-sha256"),
         file_hash=headers.get("x-file-hash") or None,
         file_name=headers.get("x-file-name") or None,
         source_ip=source_ip or None,
@@ -298,6 +309,10 @@ def parse_raw_http(raw: str) -> ApiEvent:
         raw_http=raw.strip(),
         synthetic=False,
     )
+
+
+def clean_line(value: str) -> str:
+    return value.translate({13: None, 10: None, 0: None})
 
 
 def format_raw_http(event: ApiEvent) -> str:
@@ -316,6 +331,16 @@ def format_raw_http(event: ApiEvent) -> str:
         ("X-Tenant-Id", event.tenant_id),
         ("X-Object-Tenant-Id", event.object_tenant_id),
         ("X-Device-Fingerprint", event.device_fingerprint),
+        ("X-PC", event.pc),
+        (
+            "X-Response-Bytes",
+            str(event.response_bytes) if event.response_bytes is not None else None,
+        ),
+        (
+            "X-MFA-Verified",
+            str(event.mfa_verified).lower() if event.mfa_verified is not None else None,
+        ),
+        ("X-Payload-SHA256", event.payload_sha256),
         ("X-File-Hash", event.file_hash),
         ("X-File-Name", event.file_name),
         ("X-Status", str(event.status) if event.status != 200 else None),
@@ -325,11 +350,11 @@ def format_raw_http(event: ApiEvent) -> str:
     for header, value in optional_headers:
         if value is not None and value != "":
             lines.append(f"{header}: {value}")
-    return "\n".join(lines)
+    return "\n".join(clean_line(line) for line in lines)
 
 
 def _check_static_http(event: ApiEvent, add) -> None:
-    path, _, query = event.endpoint.partition("?")
+    path, query = canonical_target(event.endpoint)
     segments = [seg.lower() for seg in path.split("/") if seg]
     matched_segments = sorted(
         seg for seg in segments if seg in _SUSPICIOUS_PATH_SEGMENTS
@@ -394,12 +419,90 @@ def _check_static_http(event: ApiEvent, add) -> None:
         )
 
 
+def check_volume(event, history, policy, hours, add):
+    now = parse_ts(event.ts)
+    size = event.response_bytes or 0
+    total = size
+    ids = set()
+    for row in history:
+        if (
+            event_field(row, "actor") != event.actor
+            or event_field(row, "id") == event.id
+        ):
+            continue
+        age = (now - parse_ts(event_field(row, "ts"))).total_seconds()
+        if event_field(row, "synthetic") not in (None, event.synthetic):
+            continue
+        if age < 0 or (
+            event_field(row, "scenario") == "sidecar_authorize"
+            and event_field(row, "status") == 403
+        ):
+            continue
+        if age <= policy.bulk_egress_window_seconds:
+            total += event_field(row, "response_bytes") or 0
+        if (
+            age <= policy.over_query_window_seconds
+            and event_field(row, "status") == 200
+            and event_field(row, "object_id")
+        ):
+            ids.add(event_field(row, "object_id"))
+    export = any(
+        k in canonical_target(event.endpoint)[0].lower()
+        for k in ("/export", "/dump", "/backup")
+    )
+    if size >= policy.large_download_bytes:
+        add(
+            "large_file_download",
+            "exfiltration",
+            f"Large response of {size / 1048576:.1f} MB.",
+            {"bytes": size},
+        )
+    if total >= policy.bulk_egress_bytes:
+        add(
+            "bulk_egress_volume",
+            "exfiltration",
+            f"{total / 1048576:.1f} MB in the last {policy.bulk_egress_window_seconds} seconds.",
+            {"bytes": total},
+        )
+    if (
+        export
+        and size >= policy.after_hours_export_bytes
+        and not hours[0] <= now.hour < hours[1]
+    ):
+        add(
+            "bulk_export_after_hours",
+            "exfiltration",
+            "Large export outside working hours (UTC).",
+            {"bytes": size},
+        )
+    if event.mfa_verified is False and (export or size >= policy.no_mfa_export_bytes):
+        add(
+            "no_mfa_bulk_export",
+            "access_control",
+            "Export or large download without verified MFA.",
+            {"bytes": size},
+        )
+    if event.status == 200 and event.object_id:
+        ids.add(event.object_id)
+        if len(ids) >= policy.over_query_unique_threshold:
+            add(
+                "authorized_over_query",
+                "exfiltration",
+                f"Successful reads of {len(ids)} distinct objects in {policy.over_query_window_seconds} seconds.",
+                {"count": len(ids)},
+            )
+
+
 def analyze_event(
     event: ApiEvent,
     history: list[dict],
     policy: ApiSecPolicy,
     registry: dict[str, dict],
     directory: dict,
+    *,
+    gate=None,
+    hours=(8, 18),
+    volume_history=None,
 ) -> dict:
     """Run all API security detectors and return an explainable alert record."""
     reasons, add = _collector(policy, directory)
@@ -407,6 +510,11 @@ def analyze_event(
     check_fingerprint(event, history, policy, add)
     matched_file = check_file_hash(event, registry, policy, add)
     _check_static_http(event, add)
+    check_volume(
+        event, history if volume_history is None else volume_history, policy, hours, add
+    )
+    if gate:
+        gate(add)
 
     ordered = sorted(
         reasons.values(), key=lambda reason: (-reason["points"], reason["code"])
@@ -426,7 +534,10 @@ def analyze_event(
     linked_actor = event.actor if event.actor and event.actor != "unknown" else None
     linked_case_url = (
         "/?" + urlencode({"actor": linked_actor})
-        if linked_actor and directory and linked_actor in directory
+        if linked_actor
+        and directory
+        and linked_actor in directory
+        and directory[linked_actor].get("in_scored_cohort", True)
         else None
     )
 
@@ -441,6 +552,10 @@ def analyze_event(
         "object_id": event.object_id,
         "status": event.status,
         "device_fingerprint": event.device_fingerprint,
+        "pc": event.pc,
+        "response_bytes": event.response_bytes,
+        "mfa_verified": event.mfa_verified,
+        "payload_sha256": event.payload_sha256,
         "file_hash": normalize_hash(event.file_hash) or event.file_hash,
         "file_name": event.file_name,
         "matched_file": matched_file,

@@ -406,3 +406,33 @@
   overflow-wrap: anywhere;
   user-select: all;
 }
+.api-modes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 20px;
+}
+#api-sec-view .api-modes button {
+  text-align: left;
+  padding: 16px;
+  font-size: 16px;
+  background: var(--surface);
+}
+#api-sec-view .api-modes button[aria-pressed="true"] {
+  border-color: var(--text);
+  background: var(--surface-3);
+}
+.api-modes small {
+  display: block;
+  margin-top: 6px;
+  color: var(--text-dim);
+}
+#internal-list {
+  display: grid;
+  gap: 10px;
+}
+#internal-list a,
+#internal-list .apisec-pill {
+  margin: 10px 14px 0 0;
+  display: inline-block;
+}

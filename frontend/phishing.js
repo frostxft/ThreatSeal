@@ -83,6 +83,10 @@ function renderOverview(items) {
 function plainEmailReason(r) {
   const ev = r.evidence || {};
   switch (r.code) {
+    case "ad_unknown_internal_sender": return {title:"Unknown internal sender", detail:r.explanation};
+    case "ad_sender_mismatch": return {title:"Employee name with a different mailbox", detail:r.explanation};
+    case "ad_departed_sender": return {title:"Sender marked departed in LDAP", detail:r.explanation};
+    case "crypto_wallet_lure": return {title:"Wallet address with crypto or ransom language", detail:r.explanation};
     case "sender_lookalike":
       return {
         title: "Fake lookalike domain",
@@ -197,6 +201,11 @@ function syncQueueSelection() {
 }
 
 function setLiveMode(enabled) {
+  if (enabled) {
+    const url = new URL(location.href);
+    url.searchParams.delete("id");
+    history.replaceState(null, "", url);
+  }
   liveMode = enabled;
   if (liveBtn) liveBtn.setAttribute("aria-pressed", String(enabled));
   if (livePane) livePane.hidden = !enabled;
@@ -287,7 +296,7 @@ function renderInspection(target, item) {
     const extra = plainReasons.length > 3 ? ` (+${plainReasons.length - 3} more)` : "";
     add(card, "div", `${verdictIntro} ${joined}${extra}.`, "email-summary-box");
   } else {
-    add(card, "div", "Looks clean — no suspicious or impersonation signs matched.", "email-summary-box");
+    add(card, "div", "No configured signals matched the available evidence.", "email-summary-box");
   }
 
   // At-a-glance email details
@@ -310,6 +319,22 @@ function renderInspection(target, item) {
     item.workstation,
   ].filter(Boolean);
   const metaRow = add(card, "div", "", "email-meta");
+  const labels = {
+    verified_member: "Verified AD",
+    service_mailbox: "Service Mailbox",
+    not_in_directory: "Not in AD",
+    name_email_mismatch: "Name/Email Mismatch",
+    departed_member: "Departed (LDAP)",
+    external: "External",
+  };
+  if (labels[item.ad_status])
+    add(metaRow, "span", "Active Directory · " + labels[item.ad_status], "email-badge");
+  if (item.linked_actor) {
+    const link = add(metaRow, "a", "View AD profile", "btn btn--outline btn--sm");
+    link.href =
+      "/?view=ad&actor=" +
+      encodeURIComponent(item.source === "cert" ? item.sender : item.linked_actor);
+  }
   if (metaParts.length) {
     add(metaRow, "span", metaParts.join(" · "), "email-meta__text");
   }
@@ -390,6 +415,9 @@ function renderInspection(target, item) {
 
 async function openFlag(item) {
   const request = ++detailRequest;
+  const url = new URL(location.href);
+  url.searchParams.set("id", item.id);
+  history.replaceState(null, "", url);
   selectedId = item.id;
   setLiveMode(false);
   inspection.replaceChildren();
@@ -537,6 +565,8 @@ try {
 
   if (new URL(location.href).searchParams.get("view") === "email") {
     switchView(true);
+    const id = new URL(location.href).searchParams.get("id");
+    if (id) openFlag({ id });
   }
 } catch {
   // Policy-disabled or checkpoint 1 server exposes no email routes; keep #views hidden.

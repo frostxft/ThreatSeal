@@ -1,15 +1,19 @@
 import json
+import os
+import re
 import sqlite3
 from contextlib import asynccontextmanager, closing
 from datetime import date, timedelta
 
-from fastapi import FastAPI, HTTPException, Query, Request, Response
+from fastapi import FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import cases as investigation
-from .api_sec.router import AuthorizeRequest
+from .api_sec.router import AuthorizeRequest, require_sentinel_key
 from .api_sec.router import make_router as make_api_sec_router
 from .detector import index
+from .directory import load_directory, register_directory
 from .exports import ChainError, append_export, digest, read_chain, verify_bytes
 from .importer import DB, ROOT
 from .phishing.router import make_router
@@ -23,6 +27,8 @@ def create_app(path=DB):
 
     @asynccontextmanager
     async def lifespan(app):
+        app.state.profiles = {}
+        app.state.shared = set()
         app.state.ranking = {}
         app.state.directory = {}
         app.state.has_owners = False
@@ -34,6 +40,9 @@ def create_app(path=DB):
                 app.state.scored = investigation.table_exists(c, "scores")
                 app.state.ranking = (
                     investigation.ranked_cases(c) if app.state.scored else {}
+                )
+                app.state.profiles, app.state.shared = load_directory(
+                    c, app.state.ranking
                 )
                 for actor, case in app.state.ranking.items():
                     case.update(person(app.state.directory, actor))
@@ -82,18 +91,51 @@ def create_app(path=DB):
         return c
 
     app = FastAPI(lifespan=lifespan)
+    hosts = ["127.0.0.1", "localhost", "[::1]", "testserver"]
+    hosts.extend(
+        h.strip()
+        for h in os.getenv("THREATSEAL_ALLOWED_HOSTS", "").split(",")
+        if h.strip()
+    )
+    local = re.compile(
+        r"https?://(?:127\.0\.0\.1|localhost|\[::1\])(?::([0-9]{1,5}))?", re.IGNORECASE
+    )
+
+    @app.middleware("http")
+    async def browser_boundary(request: Request, call_next):
+        for origin in request.headers.getlist("origin"):
+            match = local.fullmatch(origin)
+            if not match or int(match[1] or 0) > 65535:
+                return Response(status_code=403)
+        if any(
+            v.lower() == "cross-site" for v in request.headers.getlist("sec-fetch-site")
+        ):
+            return Response(status_code=403)
+        return await call_next(request)
+
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts, www_redirect=False)
+
+    quarantine = list
     if POLICY.phishing.enabled:
-        email_router, get_actor_email_alerts = make_router(path, connect, POLICY)
+        email_router, get_actor_email_alerts = make_router(
+            path, connect, POLICY, lambda: app.state.profiles
+        )
         app.include_router(email_router)
     if POLICY.api_sec.enabled:
-        api_sec_router, get_actor_api_alerts, authorize_api_request = (
-            make_api_sec_router(path, connect, POLICY)
+        api_sec_router, get_actor_api_alerts, authorize_api_request, quarantine = (
+            make_api_sec_router(path, connect, POLICY, app.state)
         )
         app.include_router(api_sec_router)
 
         @app.post("/v1/authorize", tags=["API Security"])
-        def authorize(payload: AuthorizeRequest):
+        def authorize(
+            payload: AuthorizeRequest,
+            x_sentinel_key: str | None = Header(None),
+        ):
+            require_sentinel_key(x_sentinel_key)
             return authorize_api_request(payload)
+
+    register_directory(app, quarantine)
 
     @app.get("/v1/summary")
     def summary():
@@ -358,7 +400,9 @@ def create_app(path=DB):
                 "count": 0,
                 "head": None,
                 "expected_head_match": None,
-                "error": str(exc),
+                "error": "Export log is unavailable"
+                if isinstance(exc, OSError)
+                else str(exc),
                 "recent": [],
             }
         head = chain[-1]["export_sha256"] if chain else None
@@ -386,7 +430,7 @@ def create_app(path=DB):
                 raise HTTPException(413, "Export exceeds 10 MiB")
             payload.extend(chunk)
         try:
-            body = json.loads(payload)
+            body = await run_in_threadpool(json.loads, payload)
             exact = body["case_json"].encode("utf-8")
             expected = body.get("expected_head")
             if expected is not None and (
@@ -395,7 +439,7 @@ def create_app(path=DB):
                 or any(ch not in "0123456789abcdefABCDEF" for ch in expected)
             ):
                 raise ValueError
-        except (AttributeError, KeyError, TypeError, ValueError) as exc:
+        except (AttributeError, KeyError, TypeError, ValueError, RecursionError) as exc:
             raise HTTPException(
                 422,
                 "Supply case_json as exact UTF-8 text and an optional SHA-256 expected_head",
@@ -415,13 +459,20 @@ def create_app(path=DB):
             try:
                 chain = read_chain(path.with_name("exports.log"))
                 result["head"] = chain[-1]["export_sha256"] if chain else None
-                _, predecessor = verify_bytes(exact, chain)
+                try:
+                    _, predecessor = verify_bytes(exact, chain)
+                except RecursionError as exc:
+                    raise HTTPException(422, "Export nesting too deep") from exc
                 result.update(in_chain=True, prev_export_sha256=predecessor)
                 if expected and result["head"] != expected.lower():
                     raise ChainError("Export log head differs from the saved checksum")
                 result["ok"] = True
             except (OSError, ValueError) as exc:
-                result["error"] = str(exc)
+                result["error"] = (
+                    "Export log is unavailable"
+                    if isinstance(exc, OSError)
+                    else str(exc)
+                )
             return result
 
         return await run_in_threadpool(check)

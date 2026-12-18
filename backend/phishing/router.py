@@ -10,7 +10,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import ValidationError
 
-from .adapter import Catalog
+from .adapter import Catalog, scan
 from .lookalike import compare, normalize
 from .parse import EmailInput, domain, parse_email
 from .score import score_email
@@ -32,6 +32,7 @@ PreviewFields = (
     "top_reason",
     "categories",
     "auth_status",
+    "ad_status",
     "linked_actor",
     "target_actor",
     "suspected_actor",
@@ -64,7 +65,7 @@ def dedupe_cert(items):
     return list(representatives.values())
 
 
-def make_router(path, connect, policy):
+def make_router(path, connect, policy, profiles=dict):
     router = APIRouter(prefix="/v1/email", tags=["Phishing"])
     cached = None
     lock = Lock()
@@ -75,7 +76,7 @@ def make_router(path, connect, policy):
             if cached is None:
                 if path.exists():
                     with closing(connect()) as conn:
-                        cached = Catalog(conn, policy)
+                        cached = Catalog(conn, policy, profiles())
                 else:
                     cached = Catalog(None, policy)
             return cached
@@ -165,15 +166,23 @@ def make_router(path, connect, policy):
             if len(buffer) + len(chunk) > MAX_REQUEST_BYTES:
                 raise HTTPException(413, "Email payload exceeds size limit")
             buffer.extend(chunk)
+        from starlette.concurrency import run_in_threadpool
+
+        def parse():
+            return parse_email(EmailInput.model_validate_json(buffer))
+
         try:
-            payload = EmailInput.model_validate_json(buffer)
-            parsed = parse_email(payload)
-        except (ValidationError, ValueError, TypeError, UnicodeError) as exc:
+            parsed = await run_in_threadpool(parse)
+        except (
+            ValidationError,
+            ValueError,
+            TypeError,
+            UnicodeError,
+            RecursionError,
+        ) as exc:
             raise HTTPException(
                 422, "Supply one valid raw_eml string or structured email object"
             ) from exc
-        from starlette.concurrency import run_in_threadpool
-
         return await run_in_threadpool(
             lambda: score_email(parsed, policy, directory_with_fallback())
         )
@@ -229,6 +238,11 @@ def make_router(path, connect, policy):
         for flag in [*catalog().flags, *demos()]:
             if flag["id"] == email_id:
                 return flag
+        if path.exists():
+            with closing(connect()) as conn:
+                item = scan(conn, policy, catalog().directory, email_id)
+                if item:
+                    return item
         raise HTTPException(404, "Email flag not found")
 
     return router, get_actor_email_alerts

@@ -62,6 +62,11 @@ create table if not exists sensitive_files (
     created_at text not null
 );
 
+create table if not exists quarantine_audit(
+    id integer primary key autoincrement, actor text not null, action text not null,
+    reason text not null, admin_actor text, admin_name text, admin_role text, ts text not null
+);
+create index if not exists quarantine_history on quarantine_audit(actor,id);
 create table if not exists quarantined_actors (
     actor text primary key,
     reason text not null,
@@ -73,6 +78,8 @@ create table if not exists quarantined_actors (
 
 def _row_to_event(row: sqlite3.Row) -> dict:
     data = dict(row)
+    if data.get("mfa_verified") is not None:
+        data["mfa_verified"] = bool(data["mfa_verified"])
     data["synthetic"] = bool(data["synthetic"])
     return data
 
@@ -119,6 +126,28 @@ class ApiSecStore:
             conn.execute("pragma journal_mode=WAL")
             conn.execute("pragma synchronous=NORMAL")
             conn.executescript(_SCHEMA)
+            conn.execute("begin immediate")
+            columns = {
+                r[1] for r in conn.execute("pragma table_info(quarantined_actors)")
+            }
+            for name in (
+                "quarantined_by",
+                "quarantined_by_name",
+                "quarantined_by_role",
+            ):
+                if name not in columns:
+                    conn.execute(
+                        f"alter table quarantined_actors add column {name} text"
+                    )
+            existing = {row[1] for row in conn.execute("pragma table_info(api_events)")}
+            for field, kind in {
+                "pc": "text",
+                "response_bytes": "integer",
+                "mfa_verified": "integer",
+                "payload_sha256": "text",
+            }.items():
+                if field not in existing:
+                    conn.execute(f"alter table api_events add column {field} {kind}")
             conn.executemany(
                 """
                 insert or ignore into sensitive_files
@@ -195,14 +224,30 @@ class ApiSecStore:
                 """
                 select * from (
                     select * from api_events
-                    order by ts desc, rowid desc
+                    where julianday(ts)<=julianday('now','+1 day')
+                    order by julianday(ts) desc, rowid desc
                     limit ?
                 )
-                order by ts asc
+                order by julianday(ts) asc
                 """,
                 (max(1, int(limit)),),
             ).fetchall()
         return [_row_to_event(row) for row in rows]
+
+    def volume_history(self, event: ApiEvent) -> list[dict]:
+        """Keep the actor window complete even on a busy host or historical replay."""
+        seconds = max(
+            self.policy.bulk_egress_window_seconds,
+            self.policy.over_query_window_seconds,
+        )
+        with self._lock, closing(self._connect()) as conn:
+            rows = conn.execute(
+                """select id, actor, ts, status, response_bytes, object_id, scenario
+                   from api_events where actor=? and synthetic=? and
+                   unixepoch(ts) between unixepoch(?) - ? and unixepoch(?)""",
+                (event.actor, event.synthetic, event.ts, seconds, event.ts),
+            )
+            return [dict(row) for row in rows]
 
     def record(self, event: ApiEvent, alert: dict) -> dict:
         with self._lock, closing(self._connect()) as conn:
@@ -212,8 +257,8 @@ class ApiSecStore:
                     id, ts, actor, method, endpoint, object_id, token_owner,
                     object_owner, status, device_fingerprint, file_hash, file_name,
                     source_ip, user_agent, tenant_id, object_tenant_id, raw_http,
-                    synthetic, scenario
-                ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    synthetic, scenario, pc,response_bytes,mfa_verified,payload_sha256
+                ) values (?,?,?,?,?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     event.id,
@@ -235,6 +280,10 @@ class ApiSecStore:
                     alert.get("raw_http"),
                     1 if event.synthetic else 0,
                     event.scenario,
+                    event.pc,
+                    event.response_bytes,
+                    event.mfa_verified,
+                    event.payload_sha256,
                 ),
             )
             conn.execute(
@@ -279,21 +328,23 @@ class ApiSecStore:
             params.append(actor.strip())
         where = f"where {' and '.join(clauses)}" if clauses else ""
         sql = f"select payload_json from api_alerts {where} order by raw_score desc, ts desc, id asc"
-        with self._lock, closing(self._connect()) as conn:
-            rows = conn.execute(sql, params).fetchall()
-
         query = q.strip().casefold()
         cap = max(1, int(limit))
-        results: list[dict] = []
-        for row in rows:
-            alert = json.loads(row["payload_json"])
-            if category and category not in (alert.get("categories") or ()):
-                continue
-            if query and not _matches_query(alert, query):
-                continue
-            results.append(alert)
-            if len(results) >= cap:
-                break
+        if not query and not category:
+            sql += " limit ?"
+            params.append(cap)
+        results = []
+        with self._lock, closing(self._connect()) as conn:
+            rows = conn.execute(sql, params)
+            for row in rows:
+                alert = json.loads(row["payload_json"])
+                if category and category not in (alert.get("categories") or ()):
+                    continue
+                if query and not _matches_query(alert, query):
+                    continue
+                results.append(alert)
+                if len(results) >= cap:
+                    break
         return results
 
     def get_alert(self, alert_id: str) -> dict | None:
@@ -315,71 +366,97 @@ class ApiSecStore:
             conn.commit()
         return int(alerts_deleted)
 
+    @staticmethod
+    def _current(conn, actor):
+        row = conn.execute(
+            "select * from quarantined_actors where actor=? and active=1", (actor,)
+        ).fetchone()
+        return {**row, "active": True} if row else None
+
     def is_quarantined(self, actor: str) -> dict | None:
-        key = actor.strip().upper()
         with self._lock, closing(self._connect()) as conn:
-            row = conn.execute(
-                "select actor, reason, quarantined_at, active from quarantined_actors where actor = ? and active = 1",
-                (key,),
-            ).fetchone()
-        if not row:
-            return None
-        return {
-            "actor": row["actor"],
-            "reason": row["reason"],
-            "quarantined_at": row["quarantined_at"],
-            "active": True,
-        }
+            return self._current(conn, actor.strip().upper())
 
     def list_quarantined(self) -> list[dict]:
         with self._lock, closing(self._connect()) as conn:
-            rows = conn.execute(
-                "select actor, reason, quarantined_at, active from quarantined_actors where active = 1 order by quarantined_at desc"
-            ).fetchall()
-        return [
-            {
-                "actor": r["actor"],
-                "reason": r["reason"],
-                "quarantined_at": r["quarantined_at"],
-                "active": bool(r["active"]),
-            }
-            for r in rows
-        ]
+            return [
+                {**r, "active": True}
+                for r in conn.execute(
+                    "select * from quarantined_actors where active=1 order by quarantined_at desc"
+                )
+            ]
 
-    def set_quarantine(self, actor: str, reason: str) -> dict:
+    def quarantine_status(self, actor):
         key = actor.strip().upper()
-        now = utc_now_iso()
         with self._lock, closing(self._connect()) as conn:
+            conn.execute("begin")
+            current = self._current(conn, key)
+            history = [
+                dict(r)
+                for r in conn.execute(
+                    "select * from quarantine_audit where actor=? order by id desc",
+                    (key,),
+                )
+            ]
+        return {
+            "actor": key,
+            "active": bool(current),
+            "current": current,
+            "history": history,
+        }
+
+    @staticmethod
+    def _audit(conn, key, action, reason, admin, now):
+        conn.execute(
+            """insert into quarantine_audit
+            (actor,action,reason,admin_actor,admin_name,admin_role,ts)
+            values(?,?,?,?,?,?,?)""",
+            (key, action, reason, *admin, now),
+        )
+
+    def set_quarantine(self, actor: str, reason: str, admin=("analyst",) * 3) -> dict:
+        key = actor.strip().upper()
+        reason = reason.strip() or "Quarantined by analyst"
+        with self._lock, closing(self._connect()) as conn, conn:
+            now = utc_now_iso()
             conn.execute(
                 """
-                insert into quarantined_actors (actor, reason, quarantined_at, active)
-                values (?, ?, ?, 1)
+                insert into quarantined_actors (actor,reason,quarantined_at,active,
+                    quarantined_by,quarantined_by_name,quarantined_by_role)
+                values (?,?,?,1,?,?,?)
                 on conflict(actor) do update set
-                    reason = excluded.reason,
-                    quarantined_at = excluded.quarantined_at,
-                    active = 1
+                    reason=excluded.reason, quarantined_at=excluded.quarantined_at,
+                    quarantined_by=excluded.quarantined_by,
+                    quarantined_by_name=excluded.quarantined_by_name,
+                    quarantined_by_role=excluded.quarantined_by_role, active=1
                 """,
-                (key, reason.strip() or "Quarantined by analyst", now),
+                (key, reason, now, *admin),
             )
-            conn.commit()
-        return {"actor": key, "reason": reason.strip() or "Quarantined by analyst", "quarantined_at": now, "active": True}
+            self._audit(conn, key, "quarantine", reason, admin, now)
+            return self._current(conn, key)
 
-    def release_quarantine(self, actor: str) -> bool:
+    def release_quarantine(self, actor: str, admin=("analyst",) * 3) -> bool:
         key = actor.strip().upper()
-        with self._lock, closing(self._connect()) as conn:
+        with self._lock, closing(self._connect()) as conn, conn:
             changed = conn.execute(
-                "update quarantined_actors set active = 0 where actor = ? and active = 1",
+                "update quarantined_actors set active=0 where actor=? and active=1",
                 (key,),
             ).rowcount
-            conn.commit()
-        return changed > 0
+            reason = "Access restored" if changed else "No active quarantine"
+            self._audit(conn, key, "release", reason, admin, utc_now_iso())
+            return changed > 0
 
     def summary(self) -> dict:
         with self._lock, closing(self._connect()) as conn:
             total_events = conn.execute("select count(*) from api_events").fetchone()[0]
             rows = conn.execute(
-                "select verdict, synthetic, categories_json, ts from api_alerts"
+                "select verdict, synthetic, count(*), max(ts) from api_alerts group by verdict, synthetic"
             ).fetchall()
+            categories = dict(
+                conn.execute("""
+                select j.value,count(*) from api_alerts a,json_each(a.categories_json) j
+                group by j.value order by j.value""")
+            )
             registered_hashes = conn.execute(
                 "select count(*) from sensitive_files"
             ).fetchone()[0]
@@ -388,19 +465,16 @@ class ApiSecStore:
             ).fetchone()[0]
 
         verdicts = Counter({"high": 0, "medium": 0, "low": 0})
-        categories: Counter[str] = Counter()
         simulated = 0
         latest_ts: str | None = None
-        for verdict, synthetic, cats_json, ts in rows:
-            verdicts[verdict] += 1
+        for verdict, synthetic, count, ts in rows:
+            verdicts[verdict] += count
             if synthetic:
-                simulated += 1
-            for cat in json.loads(cats_json):
-                categories[cat] += 1
+                simulated += count
             if latest_ts is None or ts > latest_ts:
                 latest_ts = ts
 
-        total_alerts = len(rows)
+        total_alerts = sum(verdicts.values())
         return {
             "total_events": total_events,
             "total_alerts": total_alerts,

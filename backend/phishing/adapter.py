@@ -29,7 +29,7 @@ def session_links(conn):
     return links
 
 
-def scan(conn, policy, directory):
+def scan(conn, policy, directory, lookup=None):
     config = policy.phishing
     if not table_exists(conn, "events") or "recipient_domains" not in {
         col[1] for col in conn.execute("pragma table_info(events)")
@@ -122,7 +122,7 @@ def scan(conn, policy, directory):
                 "An external recipient uses the sender’s local-part spelling and an attachment is present.",
                 receiver,
             )
-        if not reasons:
+        if not reasons and lookup is None:
             return None
         linked_actor = suspected or actor
         return inspection(
@@ -130,6 +130,9 @@ def scan(conn, policy, directory):
             reasons,
             id=event["id"],
             source="cert",
+            ad_status="departed_member"
+            if directory.get(actor, {}).get("leaver")
+            else "verified_member",
             synthetic=False,
             ts=event["ts"],
             sender=actor,
@@ -143,7 +146,9 @@ def scan(conn, policy, directory):
             target_actor=actor if related else None,
             suspected_actor=suspected,
             suspected_actor_name=suspect_name,
-            linked_case_url="/?" + urlencode({"actor": linked_actor, "day": day}),
+            linked_case_url="/?" + urlencode({"actor": linked_actor, "day": day})
+            if directory.get(linked_actor, {}).get("in_scored_cohort", True)
+            else None,
             headers={"auth": dict.fromkeys(AUTH, "not_present_in_source")},
             lookalikes=matches,
             attachment_count=attachments,
@@ -151,6 +156,25 @@ def scan(conn, policy, directory):
             workstation=event["pc"],
         )
 
+    if lookup is not None:
+        event = evidence_events(conn, [{"refs": [["email", lookup]]}]).get(
+            ("email", lookup)
+        )
+        if event is None:
+            return None
+        event = dict(event)
+        domains = external_domains(event.get("recipient_domains"))
+        if domains and event.get("attachments"):
+            seen = {
+                d
+                for row in conn.execute(
+                    "select recipient_domains from events where source='email' and actor=? and ts<?",
+                    (event["actor"], event["ts"]),
+                )
+                for d in external_domains(row[0])
+            }
+            domains = [d for d in domains if d not in seen]
+        return classify(event, domains)
     results = []
     # Include external messages without attachments when recording first observations.
     # The ORDER BY keeps "first" strictly causal down to the source timestamp.
@@ -181,8 +205,8 @@ def scan(conn, policy, directory):
 
 
 class Catalog:
-    def __init__(self, conn, policy):
-        self.directory = identities(conn) if conn is not None else {}
+    def __init__(self, conn, policy, profiles=None):
+        self.directory = profiles or (identities(conn) if conn is not None else {})
         self.flags = scan(conn, policy, self.directory) if conn is not None else []
         self.by_actor = defaultdict(list)
         for flag in self.flags:

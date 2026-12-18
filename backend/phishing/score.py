@@ -3,6 +3,7 @@
 import hashlib
 import ipaddress
 import json
+import re
 from pathlib import PurePath
 
 from .impersonation import inspect_headers, phrase
@@ -50,6 +51,7 @@ def inspection(config, reasons, **fields):
         "categories": sorted({reason["category"] for reason in ordered}),
         "reasons": ordered,
         "ts": None,
+        "ad_status": "external",
         "linked_actor": None,
         "target_actor": None,
         "suspected_actor": None,
@@ -67,8 +69,21 @@ def inspection(config, reasons, **fields):
 def score_email(email, policy, ldap_users, history_ctx=None):
     config = policy.phishing
     reasons, add = collector(config)
-    lookalikes = inspect_headers(email, policy, ldap_users, add)
+    lookalikes, status, actor = inspect_headers(email, policy, ldap_users, add)
     text = f"{email['subject']}\n{email['body']}"
+    wallet = re.search(
+        r"\b(?i:bc1[ac-hj-np-z02-9]{25,62})\b|\b[13][a-km-zA-HJ-NP-Z1-9]{25,34}\b|\b0x[a-fA-F0-9]{40}\b",
+        text,
+    )
+    if wallet and re.search(
+        r"\b(bitcoin|btc|crypto|usdt|ransom|wallet|eth|decrypt)\b", text, re.IGNORECASE
+    ):
+        add(
+            "crypto_wallet_lure",
+            "lure_content",
+            "Wallet address appears with cryptocurrency or extortion language.",
+            wallet.group(),
+        )
     for signal, terms in (
         ("urgency", config.urgency_keywords),
         ("credentials", config.credential_keywords),
@@ -83,6 +98,20 @@ def score_email(email, policy, ldap_users, history_ctx=None):
                 found,
             )
     targets = policy.internal + policy.competitors + config.protected_domains
+    if email.get("urls_truncated"):
+        add(
+            "urls_truncated",
+            "lure_content",
+            "More than 100 distinct URLs. Review the original message for additional links.",
+            {"limit": 100},
+        )
+    if email.get("dangerous_scheme"):
+        add(
+            "dangerous_link",
+            "lure_content",
+            "An additional link uses an executable or embedded-data scheme.",
+            {"scheme": email["dangerous_scheme"]},
+        )
     for item in email["urls"]:
         if item["scheme"] in DANGEROUS_SCHEMES:
             add(
@@ -170,6 +199,8 @@ def score_email(email, policy, ldap_users, history_ctx=None):
         reasons,
         id="live-" + ident,
         source="live",
+        ad_status=status,
+        linked_actor=actor,
         synthetic=False,
         sender=email["from_addr"] or None,
         display_name=email["display_name"] or None,

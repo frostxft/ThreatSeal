@@ -32,7 +32,7 @@ CONFUSABLES = str.maketrans(
 def normalize(host):
     host = host.strip().lower().rstrip(".")
     try:
-        return host.encode("idna").decode("ascii")
+        return host.encode("idna").decode("ascii").rstrip(".")
     except UnicodeError:
         return host
 
