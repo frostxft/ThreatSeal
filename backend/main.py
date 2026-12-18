@@ -27,6 +27,16 @@ from .presentation import describe_events, identities, person
 from .vault.router import register_vault
 
 
+class DashboardFiles(StaticFiles):
+    """Revalidate the entry page and its module graph together on each visit."""
+
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        if path in {".", ""} or path.endswith((".html", ".css", ".js")):
+            response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 def create_app(path=DB):
     path = path.resolve()
     context_path = path.with_name("context.sqlite")
@@ -520,7 +530,10 @@ def create_app(path=DB):
 
         return await run_in_threadpool(check)
 
-    app.mount("/", StaticFiles(directory=ROOT / "frontend", html=True, check_dir=False))
+    # A fresh URL namespace also bypasses already cached pre-CP4 imports.
+    dashboard = DashboardFiles(directory=ROOT / "frontend", html=True, check_dir=False)
+    app.mount("/desk-assets", dashboard, name="desk-assets")
+    app.mount("/", dashboard, name="dashboard")
     return app
 
 

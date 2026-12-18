@@ -52,6 +52,21 @@ class DirectoryTests(unittest.TestCase):
         with closing(sqlite3.connect(":memory:")) as c:
             self.app.state.profiles, self.shared = employees(c)
 
+    def test_dashboard_revalidates_entry_and_shared_modules(self):
+        page = self.client.get("/?desk=1&view=email")
+        self.assertIn('src="/desk-assets/directory.js"', page.text)
+        self.assertEqual(page.headers["cache-control"], "no-cache")
+        for name in ("directory.js", "api.js", "admin-session.js", "style.css"):
+            url = "/desk-assets/" + name
+            asset = self.client.get(url)
+            self.assertEqual(asset.status_code, 200)
+            self.assertEqual(asset.headers["cache-control"], "no-cache")
+            cached = self.client.get(
+                url, headers={"If-None-Match": asset.headers["etag"]}
+            )
+            self.assertEqual(cached.status_code, 304)
+            self.assertEqual(cached.headers["cache-control"], "no-cache")
+
     def gate(self, actor="A", path="workspace/profile", **kw):
         res = self.client.post(
             "/v1/authorize",
