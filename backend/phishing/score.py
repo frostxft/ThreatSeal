@@ -221,5 +221,4 @@ def score_email(email, policy, ldap_users, history_ctx=None):
         urls=email["urls"],
         attachments=email["attachments"],
         lookalikes=lookalikes,
-        body_preview=(email.get("body") or "").strip()[:2000] or None,
     )

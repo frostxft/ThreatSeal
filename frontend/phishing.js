@@ -371,10 +371,7 @@ function renderInspection(target, item) {
     add(reasonsSec, "p", "No configured signals matched this message.", "email-muted");
   }
 
-  if (item.body_preview) {
-    add(card, "h3", "Message body (read-only text)");
-    add(card, "pre", item.body_preview, "email-body-box");
-  } else if (item.source === "cert") {
+  if (item.source === "cert") {
     add(
       card,
       "p",
