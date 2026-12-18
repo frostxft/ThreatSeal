@@ -24,6 +24,7 @@ from .importer import DB, ROOT
 from .phishing.router import make_router
 from .policy import POLICY
 from .presentation import describe_events, identities, person
+from .vault.router import register_vault
 
 
 def create_app(path=DB):
@@ -88,7 +89,8 @@ def create_app(path=DB):
             app.state.summary = {}
         with Store(path.parent).transaction() as (_, ca):
             app.state.audit = Ledger(path.with_name("audit.sqlite"), ca)
-        app.state.linked_docs = lambda actor: []
+        if POLICY.api_sec.enabled:
+            app.state.vault.seed()
         yield
 
     def connect():
@@ -153,6 +155,12 @@ def create_app(path=DB):
         app.include_router(api_sec_router)
         app.include_router(audit_router(path, app.state))
         app.include_router(make_comms_router(path, app.state, POLICY))
+        register_vault(
+            app,
+            path,
+            POLICY,
+            get_actor_email_alerts if POLICY.phishing.enabled else lambda actor: [],
+        )
 
         @app.post("/v1/authorize", tags=["API Security"])
         def authorize(

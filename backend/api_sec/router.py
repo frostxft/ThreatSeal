@@ -31,6 +31,8 @@ MAX_BATCH_BYTES = 1_048_576
 MAX_INGEST_EVENTS = 200
 
 FALLBACK_DIRECTORY: dict[str, dict[str, str | None]] = {
+    "AMM0014": {"display_name": "Alec Mannix Mcneil", "role": "Director"},
+    "ARD0509": {"display_name": "Abdul Ralph Deleon", "role": "Technician"},
     "JLM0364": {
         "display_name": "Jordan Lee Mercer",
         "role": "ITAdmin",

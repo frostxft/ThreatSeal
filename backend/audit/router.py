@@ -10,15 +10,13 @@ from ..directory import privileged
 from ..exports import ChainError, digest, read_chain
 from .store import ANON, client, events, snapshot
 
-DEMO = {
-    **FALLBACK_DIRECTORY,
-    "AMM0014": {"display_name": "Alec Mannix Mcneil", "role": "Director"},
-    "ARD0509": {"display_name": "Abdul Ralph Deleon", "role": "Technician"},
-}
-
 
 def profile(state, actor):
-    return state.profiles.get(actor) or state.directory.get(actor) or DEMO.get(actor)
+    return (
+        state.profiles.get(actor)
+        or state.directory.get(actor)
+        or FALLBACK_DIRECTORY.get(actor)
+    )
 
 
 def identity(state, actor, *, elevated=False, active=False):

@@ -175,6 +175,8 @@ def make_router(path, state, policy):
     def send(item: Send):
         return accept(item, "send", item.strict_ad_lifecycle)
 
+    state.send_reference = send
+
     @router.post("/relay", dependencies=protected)
     def relay(item: crypto.Envelope, strict_ad_lifecycle: bool = False):
         return accept(item, "relay", strict_ad_lifecycle)

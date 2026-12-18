@@ -145,10 +145,13 @@ class Authority:
         return dict(**cert, cert_verified=verified)
 
 
-def cipher(header, shared):
+def cipher(header, shared, domain):
     info = f"threatseal-pqc-v1|{header.from_branch}->{header.to_branch}".encode()
     key = HKDF(
-        algorithm=hashes.SHA256(), length=32, salt=decode(header.nonce, 12), info=info
+        algorithm=hashes.SHA256(),
+        length=32,
+        salt=decode(header.nonce, 12),
+        info=domain + info,
     ).derive(shared)
     return AESGCM(key)
 
@@ -157,7 +160,7 @@ def digest(aad, epk, ct, payload):
     return hashlib.sha256(aad + epk + ct + payload).digest()
 
 
-def seal(authority, request):
+def seal(authority, request, *, domain=b""):
     receiver = authority.keys[request.to_branch]
     signing = (
         Signing.generate()
@@ -179,7 +182,7 @@ def seal(authority, request):
     ss, ct = receiver["kem"].public_key().encapsulate()
     shared = ephemeral.exchange(receiver["x25519"].public_key()) + ss
     plaintext = canonical({"subject": request.subject, "body": request.body})
-    payload = cipher(header, shared).encrypt(nonce, plaintext, aad)
+    payload = cipher(header, shared, domain).encrypt(nonce, plaintext, aad)
     signature = signing.sign(digest(aad, epk, ct, payload))
     if request.simulate_tamper:
         payload = bytes([payload[0] ^ 1]) + payload[1:]
@@ -207,13 +210,15 @@ def verify_signature(authority, env):
     return epk, ct, payload, aad
 
 
-def unseal(authority, env):
+def unseal(authority, env, *, domain=b""):
     epk, ct, payload, aad = verify_signature(authority, env)
     receiver = authority.keys[env.to_branch]
     shared = receiver["x25519"].exchange(
         X25519PublicKey.from_public_bytes(epk)
     ) + receiver["kem"].decapsulate(ct)
-    return json.loads(cipher(env, shared).decrypt(decode(env.nonce, 12), payload, aad))
+    return json.loads(
+        cipher(env, shared, domain).decrypt(decode(env.nonce, 12), payload, aad)
+    )
 
 
 def describe(env):

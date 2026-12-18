@@ -82,6 +82,8 @@ def make_router(path, connect, policy, profiles=dict):
             return cached
 
     def get_actor_email_alerts(actor):
+        if actor is None:
+            return catalog().flags
         return [preview(flag) for flag in catalog().get_actor_email_alerts(actor)]
 
     def directory_with_fallback():
