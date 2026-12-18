@@ -56,3 +56,24 @@ With ThreatSeal running on port `8080`:
 ```bash
 uv run python -m examples.host_app_demo http://127.0.0.1:8080
 ```
+
+## Secure comms
+
+The four helpers use the same stdlib HTTP client and optional API key. Run against the trusted loopback service. The server performs the cryptography and sees plaintext at send and decrypt time.
+
+```python
+import os
+from backend.sentinel_sdk import SentinelClient
+
+client = SentinelClient(api_key=os.getenv("THREATSEAL_API_KEY"))
+branches = client.list_branches()
+sent = client.send_secure_message(
+    "SCRANTON", "STAMFORD", "FBA0348", "Dispatch", "Dock two at noon."
+)
+inbox = client.list_secure_messages()
+assert any(row["msg_id"] == sent["msg_id"] for row in inbox)
+message = client.decrypt_secure_message(sent["msg_id"], "STAMFORD")
+assert message["subject"] == "Dispatch"
+```
+
+Pass `strict_ad_lifecycle=True` to reject departed directory senders. For a local negative test pass either `simulate_tamper=True` or `simulate_rogue=True`. Expect `SentinelAPIError` with HTTP 403. Avoid logging the returned plaintext. In a standalone copy import from `sentinel_sdk`.

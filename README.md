@@ -32,11 +32,12 @@ A six-recipient email leaves Francis Brian Armstrong’s account at 20:01. His w
 | **API security** | Review access decisions, run 11 simulated scenarios, compare file digests and filter internal activity by workstation handoff, offboarding or sustained transfers. |
 | **AD Directory** | Find an employee, follow the supervisor relationship, inspect the usual workstation and open a linked case when available. |
 | **Check status** | Compare directory lifecycle with local quarantine, build a request and inspect its simulated HTTP response, reasons and latency. |
+| **[Secure comms](http://127.0.0.1:8080/?view=comms)** | Send encrypted branch messages, verify signatures and investigate rejected deliveries. |
 | **Audit chain** | Download case evidence, verify the exact bytes and compare the export chain with a separately saved receipt. |
 
 ## System workflow
 
-ThreatSeal has two entry points. Investigations begin with recorded activity. Access decisions begin with a request from a host application.
+The investigation and access workflows share directory context. Investigations begin with recorded activity. Access decisions begin with a request from a host application.
 
 ```mermaid
 flowchart TD
@@ -142,6 +143,7 @@ backend/
 ├── cases.py, directory.py, exports.py     Investigation, identity and custody
 ├── phishing/                              Message parsing and inspection
 ├── api_sec/                               Authorization, signals and alert storage
+├── comms/                                 Branch certificates and encrypted envelopes
 ├── sentinel_sdk.py                        Standalone Python client
 └── main.py                                FastAPI application
 frontend/                                  Analyst desk and local assets
@@ -164,6 +166,12 @@ Open [ThreatSeal](http://127.0.0.1:8080/) or [interactive API documentation](htt
 
 - **Without a dataset**, open [Email threats](http://127.0.0.1:8080/?view=email) and load a sample, or open [API security](http://127.0.0.1:8080/?view=api) and simulate a renamed file. Compare its digest with the edited-file control.
 - **With the dataset**, follow the [investigation walkthrough](#investigation-walkthrough) or open [Check status](http://127.0.0.1:8080/?view=check&actor=APG0307). Compare an own-profile read with an admin export.
+
+### Checkpoint 3 · Secure the Branches
+
+Open the sixth tab, **Secure comms**, and start the live stream. Four office messages arrive. Two more fail signature verification and appear in API security. Try recipient decryption and replay rejection in the [walkthrough](CHECKPOINTS.md#checkpoint-3--secure-the-branches).
+
+The local service combines X25519 and ML-KEM-768, encrypts with AES-256-GCM and signs with ML-DSA-65. It stores envelopes in `.data/comms.sqlite` and all private keys in `.data/comms-keys.json`. Keep both private. This single-host demo sees plaintext at the endpoints and simulates branch identity. In production each office would hold its own keys on a separate server or HSM.
 
 ### Prepare the CERT snapshot
 

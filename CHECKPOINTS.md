@@ -87,3 +87,27 @@ These incidents motivate the exercises. The simulations do not reproduce or attr
 | [Bybit](https://www.bybit.com/en/press/post/bybit-confirms-security-integrity-amid-safe-wallet-incident-no-compromise-in-infrastructure-blt9986889e919da8d2) and [WazirX preliminary account](https://wazirx.com/blog/preliminary-report-cyber-attack-on-wazirx-multisig-wallet/) | Does the execution digest match the independently approved preview? |
 | [US v. Linwei Ding](https://www.justice.gov/opa/pr/former-google-engineer-found-guilty-economic-espionage-and-theft-confidential-ai-technology) | Do repeated transfers warrant an intellectual property review? |
 | [FTC guidance on crypto extortion](https://consumer.ftc.gov/articles/what-know-about-cryptocurrency-scams) | Does the message pair a wallet-shaped string with cryptocurrency or ransom language? |
+
+## Checkpoint 3 · Secure the Branches
+
+**Requirement** · Dunder Mifflin offices need private inter-office messages, a verifiable sender and a way to reject modified or repeated deliveries.
+
+**Conflict** · CP2 commit `e903aa4df024fc9225d82703ff08993efbbc11ff` returned up to 2,000 characters of plaintext in email inspections. This exposed content even when an analyst only needed signals.
+
+**Revision** · `git revert e903aa4` produced `5bb91bdc6ffb4ac0db55c54406f5a95cb7859958`. Conflict resolution preserved the redesigned Suspicious and Impersonation filters. Inspection withholds the body, returning its length and SHA-256 when available. Secure comms stores authenticated ciphertext separately.
+
+**SDGs** · SDG 9 covers resilient communications and SDG 16 covers accountability through reviewable denials.
+
+### Follow one delivery
+
+1. Open [Secure comms](http://127.0.0.1:8080/?view=comms). Verify four active certificates. Use the default FBA0348 account with quarantine off. The live stream uses the employee field and simulated office traffic.
+2. Select **Start Live Stream**. Four deliveries should succeed. A one-byte ciphertext change and a signature from an unregistered key should each return 403. Both fail the same signature check. The simulator knows which fault it introduced.
+3. Find **Scranton → Stamford** in the inbox. Inspect the ciphertext, 32-byte X25519 public key, 1,088-byte ML-KEM ciphertext and 3,309-byte ML-DSA signature. The JSON wire total includes base64, metadata, nonce and framing. Entropy is descriptive and varies with message length.
+4. Select **Decrypt as STAMFORD** to see the dispatch. **Try wrong branch** and **Replay envelope** should each return 403. Inspect **API security** for the reasons. The actor in an invalid envelope is an unverified claim.
+5. Revoke Stamford. Delivery and decryption involving that office should fail until **Trust** restores it. Clear demo messages only when finished. Clearing resets nonce history, so previously accepted envelopes can be resubmitted within the time window. API alerts have a separate lifecycle.
+
+### What protects the message
+
+A local ML-DSA-65 root signs each office identity and its three public-key fingerprints. Each message combines ephemeral X25519 and ML-KEM-768 secrets through HKDF-SHA256. AES-256-GCM encrypts the subject and body with authenticated routing fields. The sender signs a SHA-256 digest covering those fields, both exchange components and ciphertext. Acceptance checks the directory, quarantine, certificates, freshness, nonce, signature and GCM tag. SQLite commits the nonce and envelope together. See the [wire contract](docs/API.md#secure-comms).
+
+This laptop plays every office. The browser sends plaintext to the local service, which holds all private keys. Selecting a recipient simulates its identity. A deployment needs authenticated office and employee sessions, protected transport, independent private-key custody, a separately trusted root, key rotation and durable replay history. The demo does not provide forward secrecy against later compromise of both recipient private exchange keys.

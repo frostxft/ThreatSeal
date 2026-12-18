@@ -179,3 +179,33 @@ The directory derives mailboxes from names. The most frequent workstation assign
 Every email inspection includes `ad_status` with one of `verified_member`, `service_mailbox`, `not_in_directory`, `name_email_mismatch`, `departed_member` or `external`. A match describes identity metadata only. Sender authentication remains separate. An incomplete name-only fallback cannot establish mailbox absence, so it adds no unknown-sender points.
 
 `GET /v1/email/{id}` checks the queue and fixtures, then looks up exact email IDs in the events and attached context databases. URL-encode the ID for both this route and `/?view=email&id=…`. Even zero-score messages are inspectable. Missing IDs return 404. CERT responses use the attributed sender for AD status, `auth_status="not_present_in_source"` and `body_preview=null`. A linked investigation can refer to a different suspected operator.
+
+## Secure comms
+
+Available with API security enabled. Prefix all routes below with `/v1/comms`. POST and DELETE require `X-Sentinel-Key` when `THREATSEAL_API_KEY` is configured. The local dashboard assumes the default unkeyed loopback demo. Unknown body fields return 422.
+
+| Route | Request and response |
+| --- | --- |
+| GET /branches | Array with branch_id, display_name, status, cert_verified, SHA-256 fingerprints (sign, kem, x25519) and algorithms |
+| POST /branches/{branch_id}/revoke or /trust | No body. Optional X-Admin-Actor attribution is echoed. Trust restores the existing certificate without rotating keys. |
+| POST /send | JSON below. Returns the verified inbox record. Optional booleans simulate_tamper, simulate_rogue and strict_ad_lifecycle default to false. |
+| POST /relay | Supply a raw_envelope object directly. Optional strict_ad_lifecycle query flag. Returns the accepted record or 403 for replay or verification failure. |
+| GET /messages | Newest first. Each record contains signed header fields, raw_envelope, ciphertext_preview, signature_verified, envelope_sha256, entropy and byte counts. |
+| POST /messages/{msg_id}/decrypt | Send `{"as_branch":"STAMFORD"}`. Returns subject and body with Cache-Control no-store. Wrong recipient or revoked participant returns 403, missing message returns 404. |
+| DELETE /messages | Returns cleared count. Resets nonce history as well as messages. Trust and API alerts remain. |
+
+```json
+{"from_branch":"SCRANTON","to_branch":"STAMFORD","sender_actor":"FBA0348","subject":"Dispatch","body":"Dock two at noon."}
+```
+
+The directory uses local profiles with fallback demo identities. Quarantine always blocks sends. Strict mode additionally checks the historical leaver flag. An account ID and as_branch are supplied claims in this simulation. A shared API key does not authenticate individual branches. Security denials create synthetic secure_comms alerts without subject or message body.
+
+### Wire encoding
+
+Canonical JSON uses sorted keys, UTF-8, compact separators and no ASCII escaping. Binary fields use padded standard base64. The AAD is canonical JSON over msg_id (32 lowercase hex characters), from_branch, to_branch, sender_actor, ts (Unix seconds), nonce (12 random bytes), kem_alg (`X25519+ML-KEM-768`) and sig_alg (`ML-DSA-65`). The raw envelope adds x25519_epk, kem_ct, ciphertext and signature.
+
+HKDF-SHA256 takes the X25519 secret followed by the ML-KEM secret, salted by the nonce with UTF-8 info `threatseal-pqc-v1|SCRANTON->STAMFORD` for this example. The 32-byte result keys AES-GCM over canonical subject/body JSON. The ciphertext includes the 16-byte tag. ML-DSA-65 signs SHA-256 over AAD followed by the raw ephemeral public key, KEM ciphertext and authenticated ciphertext. Acceptance allows ±300 seconds. Reading historical deliveries does not reapply the clock window.
+
+`x25519_bytes`, `mlkem_ct_bytes`, `mldsa_sig_bytes` and `ciphertext_bytes` measure decoded components. `total_wire_bytes` and `envelope_sha256` measure canonical raw envelope JSON. Entropy is Shannon bits per ciphertext byte including the tag.
+
+Email analysis returns `body_preview: null`, `body_length` in parsed characters and `body_sha256` over parsed UTF-8 text when available. Missing content yields zero and null. A digest can reveal repeated or guessable content. Header, URL and attachment signals remain visible.
