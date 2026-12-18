@@ -2,9 +2,9 @@
 
 **EXCEPTIONS 2026 · Path 01 · Corporate Espionage**
 
-ThreatSeal helps an analyst investigate a suspected data leak and helps a Python application decide whether to serve a protected request. It connects employee activity, suspicious email, workstation history and API decisions through account IDs and traceable evidence.
+ThreatSeal is a local investigation desk for suspected insider data leaks. Analysts can trace an email back to a workstation, compare activity with an employee’s history, and record who took custody of the case. The same evidence informs document access checks. A Python SDK lets a host application check requests before releasing data.
 
-**[Run locally](#quick-start)** · [Follow a case](#investigation-walkthrough) · [See the results](#benchmark) · [Integrate the SDK](#python-sdk) · [Review security boundaries](#security-model)
+**[Run locally](#quick-start)** · [Explore the seven tabs](#key-features) · [Follow a case](#investigation-walkthrough) · [See the results](#benchmark) · [Integrate the SDK](#python-sdk) · [Review security boundaries](#security-model)
 
 ![ThreatSeal investigation desk landing page](docs/threatseal-home.png)
 
@@ -29,14 +29,13 @@ The desk has seven tabs. The separate **Audit chain** action checks evidence fil
 
 | Workspace | What an analyst can do |
 | --- | --- |
-| **Cases** | Search employees, compare daily activity with personal and role baselines, inspect up to 60 days at a time and expand the evidence graph. |
-| **Email threats** | Open an exact email from a case, inspect sender identity and recipient context, or analyze supplied email text locally. |
-| **API security** | Review access decisions, run 11 simulated scenarios, compare file digests and filter internal activity by workstation handoff, offboarding or sustained transfers. |
-| **AD Directory** | Find an employee, follow the supervisor relationship, inspect the usual workstation and open a linked case when available. |
-| **Check status** | Compare directory lifecycle with local quarantine, build a request and inspect its simulated HTTP response, reasons and latency. |
+| **[Cases](http://127.0.0.1:8080/?desk=1)** | Search employees, compare daily activity with personal and role baselines, inspect up to 60 days at a time and expand the evidence graph. |
+| **[Email threats](http://127.0.0.1:8080/?view=email)** | Open an exact email from a case, inspect sender identity and recipient context, or analyze supplied email text locally. |
+| **[API security](http://127.0.0.1:8080/?view=api)** | Review access decisions, run 11 simulated scenarios, compare file digests and filter internal activity by workstation handoff, offboarding or sustained transfers. |
+| **[AD Directory](http://127.0.0.1:8080/?view=ad)** | Find an employee, follow the supervisor relationship, inspect the usual workstation and open a linked case when available. |
+| **[Check status](http://127.0.0.1:8080/?view=check)** | Compare directory lifecycle with local quarantine, build a request and inspect its simulated HTTP response, reasons and latency. |
 | **[Secure comms](http://127.0.0.1:8080/?view=comms)** | Send encrypted branch messages, verify signatures and investigate rejected deliveries. |
 | **[Vault & Audit](http://127.0.0.1:8080/?view=vault)** | Encrypt documents, test access decisions, identify the current investigator and verify the signed forensic ledger. |
-| **Audit chain** | Download case evidence, verify the exact bytes and compare the export chain with a separately saved receipt. |
 
 ## System workflow
 
@@ -57,6 +56,15 @@ flowchart TD
     J --> L["Allow or deny before the protected handler"]
     J --> M["Recorded API alerts"]
     M --> E
+    D -->|Peak score| N["Vault access checks"]
+    J -->|Quarantine status| N
+    N -->|Denied request| M
+    O["Encrypted vault document"] -->|Signed reference| P["Secure branch messaging"]
+    O -->|File digest| Q["API sensitive file registry"]
+    E --> R["Case assignment and handover"]
+    R --> S["Signed forensic ledger"]
+    N --> S
+    S --> T["Sealed custody packet"]
 ```
 
 The investigation score does **not** automatically quarantine an employee. An analyst can apply a local restriction. The access gate also evaluates each request independently against configured policy.
@@ -136,7 +144,8 @@ Training ends October 28, 2010. Validation runs through February 5, 2011. The te
 | Service and policy | FastAPI, Pydantic, PyYAML | Share typed request contracts and validate configurable thresholds and watchlists. |
 | Investigation desk | HTML, CSS, JavaScript modules, SVG | Render interactive evidence graphs and timelines without a frontend build step. |
 | Host integration | Python standard library | Copy a single SDK file into an independent application without installing the server stack. |
-| Evidence integrity | SHA-256, file locking | Verify downloaded bytes and serialize updates to the export chain. |
+| Branch messaging and vault | X25519, ML-KEM-768, HKDF-SHA256, AES-256-GCM | Combine classical and post-quantum key exchange, then authenticate encrypted content. Separate key derivation contexts prevent vault envelopes from being opened through the messaging relay. |
+| Evidence integrity | SHA-256, file locking, ML-DSA-65 | Link case exports by checksum and sign forensic ledger entries and custody packets. |
 
 ```text
 backend/
@@ -171,6 +180,12 @@ Open [ThreatSeal](http://127.0.0.1:8080/) or [interactive API documentation](htt
 
 - **Without a dataset**, open [Email threats](http://127.0.0.1:8080/?view=email) and load a sample, or open [API security](http://127.0.0.1:8080/?view=api) and simulate a renamed file. Compare its digest with the edited-file control.
 - **With the dataset**, follow the [investigation walkthrough](#investigation-walkthrough) or open [Check status](http://127.0.0.1:8080/?view=check&actor=APG0307). Compare an own-profile read with an admin export.
+
+### Opening the dashboard
+
+Use the [landing page](http://127.0.0.1:8080/) to choose a workspace or [go straight to Cases](http://127.0.0.1:8080/?desk=1). On a phone, open the menu to see all seven tabs. Serve the dashboard through Uvicorn so the browser can load both the JavaScript modules and the API.
+
+**If tabs stop responding after an update**, restart Uvicorn from the updated checkout and reload the page. If an older tab is still open, use **Cmd + Shift + R** on macOS or **Ctrl + Shift + R** on Windows and Linux. The dashboard loads scripts and styles under `/desk-assets/` and asks the browser to revalidate them on each visit. If the problem persists, check that [the shared JavaScript module](http://127.0.0.1:8080/desk-assets/api.js) returns JavaScript and [the posture endpoint](http://127.0.0.1:8080/v1/overview/posture) returns JSON.
 
 ### Checkpoint 3 · Secure the Branches
 
@@ -271,6 +286,9 @@ uv run --locked python -m backend.exports \
 | Directory and internal activity | `GET /v1/directory` · `GET /v1/directory/{actor}` · `GET /v1/api-sec/internal-threats` |
 | Host decisions and alerts | `POST /v1/authorize` · `GET /v1/api-sec/alerts` · `POST /v1/api-sec/hashes/check` |
 | Quarantine history, apply and release | `GET`, `POST` and `DELETE /v1/api-sec/quarantine/{actor}` |
+| Branch messaging | `GET /v1/comms/branches` · `POST /v1/comms/send` · `GET /v1/comms/messages` |
+| Vault and posture | `GET /v1/overview/posture` · `GET /v1/vault/docs` · `POST /v1/vault/docs/{id}/open` |
+| Forensic ledger and custody | `GET /v1/audit/verify` · `GET /v1/audit/custody` · `GET /v1/audit/custody/{actor}/export` |
 
 The authorization API can return HTTP 200 with `allowed: false`. The host must enforce that decision. The raw HTTP exchange in Check status illustrates the response the protected application would send.
 
@@ -281,12 +299,14 @@ Run the desk on a trusted machine bound to `127.0.0.1`. The following controls h
 | Control | What it covers | Remaining limitation |
 | --- | --- | --- |
 | Browser boundary | Trusted Host checks and rejection of explicit cross-site requests and non-loopback origins | Local processes can still reach the service. Additional hosts configured via `THREATSEAL_ALLOWED_HOSTS` do not expand allowed browser origins. |
-| Optional service key | Setting `THREATSEAL_API_KEY` requires `X-Sentinel-Key` on authorization and quarantine routes. | The bundled browser and example host do not supply this key automatically. Use a configured SDK client in keyed mode. |
+| Optional service key | Setting `THREATSEAL_API_KEY` requires `X-Sentinel-Key` on authorization, quarantine and protected messaging, vault and audit routes. | The bundled browser and example host do not supply this key automatically. Use a configured SDK client in keyed mode. |
 | Access enforcement | Ownership, tenant, role, workstation, MFA, volume, payload digest and second-approver checks | The host must supply trustworthy context. An approver ID alone cannot establish consent. The SDK fails closed by default on connectivity errors. |
 | Admin attribution | The browser remembers a selected privileged directory identity for the tab. | Selection is self-reported. Production use requires authenticated administrators and independently authorized actions. |
 | Evidence storage | The server reads CERT snapshots in read-only mode. Writable alerts, quarantine and receipts are separate. | Recorded HTTP details may contain sensitive information. Use redacted inputs and protect local files and exports. |
 | Email analysis | Local inspection without following links or executing attachments | CERT lacks authentication headers. Supplied SPF, DKIM and DMARC values are unverified claims. |
-| File and export integrity | Exact SHA-256 matches survive renaming. An independently retained chain head helps detect replacement or truncation. | Changed content produces a different digest. The chain does not digitally sign evidence or authenticate its origin. |
+| File and export integrity | Exact SHA-256 matches survive renaming. An independently retained chain head helps detect replacement or truncation. | Changed content produces a different digest. The original case export chain provides checksums only. |
+| Forensic custody | The local root signs ledger entries and custody packets with ML-DSA-65. | Keep the root fingerprint and ledger head independently. A valid local chain alone cannot detect removal of its latest entries or prove the selected analyst’s identity. |
+| Document access | A peak score of 15 or higher triggers MFA and a second approver for confidential and restricted files. Restricted files always require both. | The threshold is a demo policy. Approval inputs are simulated. All private keys reside on the same laptop. |
 
 Review [policy.yaml](policy.yaml) before changing thresholds or domain lists. Restart after edits and rebuild affected features and scores when changing offline inputs.
 
@@ -298,7 +318,7 @@ uv run --locked ruff check backend tests examples/host_app_demo.py
 for file in frontend/*.js; do node --check "$file" || exit 1; done
 ```
 
-Node.js is needed only for the JavaScript syntax check. The Python suite covers baseline timing, source links, phishing fixtures, API decisions, quarantine attribution, export verification, input bounds and concurrent writes.
+Node.js is needed only for the JavaScript syntax check. The Python suite covers baseline timing, source links, phishing fixtures, API decisions, quarantine attribution, export verification, input bounds, concurrent writes, encrypted storage, signature verification, tamper detection and dashboard asset revalidation.
 
 ## Limitations and next steps
 
