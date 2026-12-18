@@ -118,7 +118,8 @@ class Authority:
         if allow_create and not path.exists():
             initialize(path)
         data = json.loads(path.read_bytes())
-        self.root = Signing.from_seed_bytes(decode(data["root"])).public_key()
+        self._signer = Signing.from_seed_bytes(decode(data["root"]))
+        self.root = self._signer.public_key()
         self.keys = {}
         self.signatures = {}
         for branch in BRANCHES:
@@ -130,6 +131,9 @@ class Authority:
                 "x25519": DH.from_private_bytes(decode(seeds["x25519"])),
             }
             self.signatures[branch] = decode(record["cert_signature"])
+
+    def sign_digest(self, checksum):
+        return self._signer.sign(bytes.fromhex(checksum))
 
     def describe(self, branch):
         cert = certificate(branch, self.keys[branch])

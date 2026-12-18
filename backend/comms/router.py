@@ -71,6 +71,15 @@ def make_router(path, state, policy):
             ],
         )
         state.api_store().record(event, alert)
+        state.audit.record_event(
+            "comms.rejected",
+            "account",
+            actor,
+            reason,
+            case="CASE-" + actor,
+            outcome="deny",
+            details={"action": action},
+        )
         raise HTTPException(403, reason)
 
     def trusted(db, ca, branch, action, actor):
@@ -122,6 +131,12 @@ def make_router(path, state, policy):
             if not revoke and not ca.describe(branch_id)["cert_verified"]:
                 deny("trust", "Invalid branch certificate")
             db.execute("UPDATE branches SET revoked=? WHERE id=?", (revoke, branch_id))
+            state.audit.record_event(
+                "branch.revoke" if revoke else "branch.trust",
+                "branch",
+                branch_id,
+                "Branch revoked" if revoke else "Branch trusted",
+            )
             return {
                 "branch_id": branch_id,
                 "status": "revoked" if revoke else "active",

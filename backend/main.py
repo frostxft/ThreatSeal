@@ -12,7 +12,11 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from . import cases as investigation
 from .api_sec.router import AuthorizeRequest, require_sentinel_key
 from .api_sec.router import make_router as make_api_sec_router
+from .audit.router import identity
+from .audit.router import make_router as audit_router
+from .audit.store import Ledger, client
 from .comms.router import make_router as make_comms_router
+from .comms.store import Store
 from .detector import index
 from .directory import load_directory, register_directory
 from .exports import ChainError, append_export, digest, read_chain, verify_bytes
@@ -82,6 +86,9 @@ def create_app(path=DB):
         else:
             app.state.cases = {}
             app.state.summary = {}
+        with Store(path.parent).transaction() as (_, ca):
+            app.state.audit = Ledger(path.with_name("audit.sqlite"), ca)
+        app.state.linked_docs = lambda actor: []
         yield
 
     def connect():
@@ -112,7 +119,24 @@ def create_app(path=DB):
             v.lower() == "cross-site" for v in request.headers.getlist("sec-fetch-site")
         ):
             return Response(status_code=403)
-        return await call_next(request)
+        actor = request.headers.get("x-admin-actor")
+        try:
+            admin = identity(app.state, actor) if actor else None
+        except HTTPException:
+            return Response(
+                '{"detail":"Unknown admin account"}', 422, media_type="application/json"
+            )
+        token = client.set(
+            (
+                admin,
+                request.client.host if request.client else None,
+                request.headers.get("user-agent", "")[:256],
+            )
+        )
+        try:
+            return await call_next(request)
+        finally:
+            client.reset(token)
 
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts, www_redirect=False)
 
@@ -127,6 +151,7 @@ def create_app(path=DB):
             make_api_sec_router(path, connect, POLICY, app.state)
         )
         app.include_router(api_sec_router)
+        app.include_router(audit_router(path, app.state))
         app.include_router(make_comms_router(path, app.state, POLICY))
 
         @app.post("/v1/authorize", tags=["API Security"])
@@ -378,6 +403,14 @@ def create_app(path=DB):
             ) from exc
         except OSError as exc:
             raise HTTPException(503, "Export log is unavailable") from exc
+        app.state.audit.record_event(
+            "case.exported",
+            "case",
+            actor,
+            "Case evidence downloaded",
+            case="CASE-" + actor,
+            details={"export_sha256": checksum},
+        )
         prev_checksum = json.loads(body).get("prev_export_sha256")
         return Response(
             body,

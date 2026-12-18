@@ -600,9 +600,19 @@ def make_router(cert_db_path, connect_cert, policy, state):
     ):
         require_sentinel_key(x_sentinel_key)
         payload = payload or QuarantineRequest()
-        return get_store().set_quarantine(
-            actor, payload.reason, attribution(x_admin_actor or payload.admin_actor)
+        who = attribution(x_admin_actor or payload.admin_actor)
+        result = get_store().set_quarantine(actor, payload.reason, who)
+        key = actor.strip().upper()
+        state.audit.record_event(
+            "access.quarantine",
+            "account",
+            key,
+            "Access suspended",
+            case="CASE-" + key,
+            who=who if x_admin_actor or payload.admin_actor else None,
+            details={"reason": payload.reason},
         )
+        return result
 
     @router.delete("/quarantine/{actor}")
     def release_actor(
@@ -611,11 +621,15 @@ def make_router(cert_db_path, connect_cert, policy, state):
         x_sentinel_key: str | None = Header(None),
     ):
         require_sentinel_key(x_sentinel_key)
-        return {
-            "actor": actor.strip().upper(),
-            "released": get_store().release_quarantine(
-                actor, attribution(x_admin_actor)
-            ),
-        }
+        key = actor.strip().upper()
+        released = get_store().release_quarantine(actor, attribution(x_admin_actor))
+        state.audit.record_event(
+            "access.release",
+            "account",
+            key,
+            "Access restored" if released else "No active quarantine",
+            case="CASE-" + key,
+        )
+        return {"actor": key, "released": released}
 
     return router, get_actor_api_alerts, authorize_request, list_quarantine
