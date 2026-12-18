@@ -1,0 +1,129 @@
+#comms-view {
+  padding-block: 32px 64px;
+  overflow-wrap: anywhere;
+}
+#comms-view h1 {
+  font-size: clamp(30px, 3vw, 46px);
+  letter-spacing: -0.04em;
+  margin: 6px 0;
+}
+#comms-view h2 {
+  font-size: 19px;
+  letter-spacing: -0.02em;
+}
+#comms-view small,
+#cm-state {
+  font: 11px var(--font-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+#comms-view p,
+#comms-view code,
+#cm-traffic {
+  font: 13px/1.6 var(--font-mono);
+  color: var(--text-dim);
+}
+.cm-grid {
+  display: grid;
+  grid-template-columns: 1fr 1.25fr;
+  gap: 18px;
+}
+.cm-panel {
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  padding: clamp(14px, 2vw, 24px);
+  min-width: 0;
+  margin-top: 18px;
+}
+.cm-row,
+.cm-actions,
+.cm-fields {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.cm-actions {
+  justify-content: flex-start;
+}
+#comms-view .btn {
+  font-size: 11px;
+  padding: 10px 13px;
+  letter-spacing: 0.03em;
+}
+#comms-view .btn--solid {
+  background: white;
+  color: black;
+}
+#cm-form label {
+  display: grid;
+  gap: 6px;
+  flex: 1;
+  min-width: 125px;
+  font-size: 13px;
+  color: var(--text-dim);
+  margin: 14px 0;
+}
+#cm-form :is(input, select, textarea) {
+  color: white;
+  background: var(--bg);
+  font: 14px/1.4 var(--font-mono);
+  padding: 10px;
+  width: 100%;
+  border: 1px solid var(--line-strong);
+  resize: vertical;
+}
+#cm-traffic {
+  padding: 0;
+  list-style: none;
+  margin: 12px 0 0;
+}
+#cm-offices .cm-row,
+#cm-inbox article {
+  padding: 15px 0;
+  border-top: 1px solid var(--line);
+  margin-top: 10px;
+}
+#comms-view code {
+  display: block;
+  margin-top: 5px;
+}
+#cm-inbox .cm-actions,
+#cm-inbox p {
+  margin-top: 10px;
+}
+#cm-inbox pre {
+  white-space: pre-wrap;
+  background: var(--fill-solid);
+  padding: 14px;
+  margin-top: 12px;
+}
+#comms-view .cm-ok {
+  color: var(--ok);
+}
+#comms-view .cm-bad {
+  color: var(--danger);
+}
+#cm-toast {
+  position: fixed;
+  bottom: 22px;
+  right: 20px;
+  max-width: min(90vw, 460px);
+  padding: 16px;
+  background: #111;
+  border: 1px solid currentColor;
+  z-index: 100;
+}
+.email-body-note {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1000px) {
+  .cm-grid {
+    display: block;
+  }
+  .topbar .nav {
+    flex-wrap: wrap;
+  }
+}

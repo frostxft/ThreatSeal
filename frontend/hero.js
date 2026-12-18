@@ -40,7 +40,7 @@ function enterDesk(target = "cases", searchText = "") {
 
   desk.dispatchEvent(new Event("desk-open"));
 
-  if (target === "ad" || target === "check") {
+  if (target === "ad" || target === "check" || target === "comms") {
     document.getElementById(target+"-tab").click();
   } else if (target === "api") {
     document.getElementById("api-tab").click();

@@ -880,7 +880,13 @@ try {
       const requested = params.get("day");
       const initialDay = match && requested >= summary.start.slice(0, 10) &&
         requested <= summary.end.slice(0, 10) ? requested : initial?.day;
-      if (initial) await openCase(initial.actor, initialDay);
+      if (initial && params.get("view") === "comms") {
+        byId("cases-tab").addEventListener("click", () => {
+          if (!byId("case-view").dataset.actor) openCase(initial.actor, initialDay).catch((error) => {
+            detail.textContent = error.message;
+          });
+        }, { once: true });
+      } else if (initial) await openCase(initial.actor, initialDay);
       else detail.replaceChildren(el("p", "No matching account. Adjust the queue search.", "empty-note"));
     }
   }

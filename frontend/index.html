@@ -11,6 +11,7 @@
     <link rel="stylesheet" href="/api-sec.css" />
     <link rel="stylesheet" href="/directory.css" />
     <link rel="stylesheet" href="/check-status.css" />
+    <link rel="stylesheet" href="/comms.css" />
   </head>
   <body>
     <div class="bg-media" aria-hidden="true">
@@ -41,6 +42,7 @@
             <button type="button" class="hero-nav__link" data-enter="api" hidden>API security</button>
             <button type="button" class="hero-nav__link" data-enter="ad">AD Directory</button>
             <button type="button" class="hero-nav__link" data-enter="check">Check status</button>
+            <button type="button" class="hero-nav__link" data-enter="comms">Secure comms</button>
             <button type="button" class="hero-nav__link" data-enter="audit">Audit chain</button>
           </div>
           <button type="button" class="hero-nav__cta" data-enter="cases">Open desk</button>
@@ -74,9 +76,10 @@
           <button type="button" class="mobile-menu__link" style="--i: 2" data-enter="api" hidden>API security</button>
           <button type="button" class="mobile-menu__link" style="--i: 3" data-enter="ad">AD Directory</button>
           <button type="button" class="mobile-menu__link" style="--i: 4" data-enter="check">Check status</button>
-          <button type="button" class="mobile-menu__link" style="--i: 5" data-admin-session>Analyst: Sign in</button>
-          <button type="button" class="mobile-menu__link" style="--i: 6" data-enter="audit">Audit chain</button>
-          <button type="button" class="mobile-menu__cta" style="--i: 7" data-enter="cases">Open desk</button>
+          <button type="button" class="mobile-menu__link" style="--i: 5" data-enter="comms">Secure comms</button>
+          <button type="button" class="mobile-menu__link" style="--i: 6" data-admin-session>Analyst: Sign in</button>
+          <button type="button" class="mobile-menu__link" style="--i: 7" data-enter="audit">Audit chain</button>
+          <button type="button" class="mobile-menu__cta" style="--i: 8" data-enter="cases">Open desk</button>
         </div>
       </div>
 
@@ -162,6 +165,7 @@
           <button id="api-tab" class="nav__link" type="button" aria-pressed="false" hidden>API security</button>
           <button id="ad-tab" class="nav__link" type="button" aria-pressed="false">AD Directory</button>
           <button id="check-tab" class="nav__link" type="button" aria-pressed="false">Check status</button>
+          <button id="comms-tab" class="nav__link" type="button" aria-pressed="false">Secure comms</button>
         </nav>
 
         <div class="topbar__actions">
@@ -324,6 +328,51 @@
         </section>
       </div>
     </main>
+  <main id="comms-view" class="shell" hidden>
+    <header class="cm-row">
+      <div>
+        <small>Dunder Mifflin / Office network</small>
+        <h1>Secure comms</h1>
+        <p>X25519 + ML-KEM-768 (FIPS 203) · ML-DSA-65 (FIPS 204) · AES-256-GCM</p>
+      </div>
+      <div class="cm-actions">
+        <button class="btn btn--solid" id="cm-stream">Start Live Stream</button>
+        <button class="btn btn--outline" id="cm-clear">Clear messages</button>
+      </div>
+    </header>
+    <section class="cm-panel">
+      <div class="cm-row"><h2>Live branch traffic</h2><span id="cm-state">Idle</span></div>
+      <ol id="cm-traffic"><li>Start a six-event simulation or compose a message below.</li></ol>
+    </section>
+    <div class="cm-grid">
+      <section class="cm-panel">
+        <h2>Trusted branch registry</h2>
+        <div id="cm-offices"></div>
+        <p>Local demo · All private keys live in .data/comms-keys.json on this laptop. In production each office holds its own keys on a separate server or HSM.</p>
+      </section>
+      <form class="cm-panel" id="cm-form" autocomplete="off">
+        <h2>Compose &amp; send</h2>
+        <div class="cm-fields">
+          <label>From branch<select name="from_branch"></select></label>
+          <label>To branch<select name="to_branch"></select></label>
+          <label>AD employee ID<input name="sender_actor" value="FBA0348" required maxlength="64"></label>
+        </div>
+        <label>Subject<input name="subject" required maxlength="256"></label>
+        <label>Message<textarea name="body" rows="3" required maxlength="12000"></textarea></label>
+        <div class="cm-actions">
+          <button class="btn btn--solid">Send encrypted</button>
+          <button class="btn btn--outline" value="simulate_tamper">Simulate 1-byte tamper</button>
+          <button class="btn btn--outline" value="simulate_rogue">Simulate rogue branch</button>
+        </div>
+      </form>
+    </div>
+    <section class="cm-panel">
+      <div class="cm-row"><h2>Encrypted envelope inbox</h2><button class="btn btn--outline" id="cm-refresh">Refresh</button></div>
+      <div id="cm-inbox"></div>
+    </section>
+    <div id="cm-toast" role="status" hidden></div>
+  </main>
+
   <main id="check-view" class="shell" hidden>
     <section class="check-panel">
       <div class="check-head">
@@ -538,6 +587,7 @@
       <button type="button" id="admin-out" class="btn btn--outline btn--sm">Sign out</button>
     </dialog>
     <script type="module" src="/check-status.js"></script>
+    <script type="module" src="/comms.js"></script>
     <script type="module" src="/directory.js"></script>
     <script type="module" src="/hero.js"></script>
     <script type="module" src="/app.js"></script>

@@ -96,7 +96,9 @@ class SentinelClient:
             try:
                 err_raw = exc.read().decode("utf-8")
                 parsed = json.loads(err_raw) if err_raw else {}
-                detail = parsed.get("detail", parsed) if isinstance(parsed, dict) else parsed
+                detail = (
+                    parsed.get("detail", parsed) if isinstance(parsed, dict) else parsed
+                )
             except (OSError, UnicodeDecodeError, ValueError):
                 pass
             raise SentinelAPIError(exc.code, detail) from exc
@@ -314,3 +316,43 @@ class SentinelClient:
             query = urllib.parse.urlencode({"expected_head": expected_head})
             path = f"{path}?{query}"
         return self._request("GET", path)
+
+    def list_branches(self) -> list[dict[str, Any]]:
+        return self._request("GET", "/v1/comms/branches")
+
+    def send_secure_message(
+        self,
+        from_branch: str,
+        to_branch: str,
+        sender_actor: str,
+        subject: str,
+        body: str,
+        *,
+        strict_ad_lifecycle: bool = False,
+        simulate_tamper: bool = False,
+        simulate_rogue: bool = False,
+    ) -> dict[str, Any]:
+        """Ask the trusted local server to seal a message."""
+        return self._request(
+            "POST",
+            "/v1/comms/send",
+            {
+                "from_branch": from_branch,
+                "to_branch": to_branch,
+                "sender_actor": sender_actor,
+                "subject": subject,
+                "body": body,
+                "strict_ad_lifecycle": strict_ad_lifecycle,
+                "simulate_tamper": simulate_tamper,
+                "simulate_rogue": simulate_rogue,
+            },
+        )
+
+    def list_secure_messages(self) -> list[dict[str, Any]]:
+        return self._request("GET", "/v1/comms/messages")
+
+    def decrypt_secure_message(self, msg_id: str, as_branch: str) -> dict[str, str]:
+        quoted = urllib.parse.quote(msg_id, safe="")
+        return self._request(
+            "POST", f"/v1/comms/messages/{quoted}/decrypt", {"as_branch": as_branch}
+        )

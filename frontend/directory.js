@@ -12,6 +12,7 @@ const views = {
   api: "api-sec-view",
   ad: "ad-view",
   check: "check-view",
+  comms: "comms-view",
 };
 let chosen = "",
   revision = 0,
@@ -50,18 +51,19 @@ function navigate(view) {
     url.searchParams.delete("day");
     url.hash = "";
   }
-  if (view === "check") {
+  if (view === "check" || view === "comms") {
     url.searchParams.delete("day");
     url.hash = "";
   }
   history.replaceState(null, "", url);
   if (view === "check") document.dispatchEvent(new Event("check-open"));
+  document.dispatchEvent(new Event(view === "comms" ? "comms-open" : "comms-close"));
   if (view === "ad") load(chosen);
 }
 for (const view of Object.keys(views))
   byId(view + "-tab").addEventListener("click", () => navigate(view));
 const initialView = new URL(location.href).searchParams.get("view");
-if (["ad", "check"].includes(initialView)) navigate(initialView);
+if (["ad", "check", "comms"].includes(initialView)) navigate(initialView);
 
 async function load(actor = "") {
   const token = ++revision;

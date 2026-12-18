@@ -371,14 +371,8 @@ function renderInspection(target, item) {
     add(reasonsSec, "p", "No configured signals matched this message.", "email-muted");
   }
 
-  if (item.source === "cert") {
-    add(
-      card,
-      "p",
-      "Message body not stored — CERT r4.2 contains only keyword tokens, and ThreatSeal retains metadata only for privacy.",
-      "email-body-note",
-    );
-  }
+  add(card, "p", "Plaintext body withheld under CP3 privacy policy · Inspect envelope signals only." +
+    (item.body_sha256 ? " SHA-256 " + item.body_sha256 : ""), "email-body-note");
 
   if (Array.isArray(item.urls) && item.urls.length) {
     const urlSec = add(card, "div", "", "email-section");
