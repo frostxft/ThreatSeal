@@ -71,3 +71,19 @@ Open [Keely Mollie Weiss’s email flag](http://127.0.0.1:8080/v1/email/%7BB1W5-
 ### Demo 3 · Live header and content inspection
 
 Open [Email threats](http://127.0.0.1:8080/?view=email). Use the CEO fraud or Lookalike + SPF fail loader, then select Analyze. Compare with the Benign newsletter control. The fixtures scored 45, 60, and 0, respectively. The corpus contains 12 suspicious fixtures and six benign controls. Their separation is a regression check on the configured rules. It does not estimate organizational phishing detection accuracy. These inputs are clearly labeled synthetic in the queue.
+
+## Directory, email and access review
+
+The local snapshot has 1,000 employees, 155 marked departed and 102 privileged. Of 300 imported histories, 253 have a ranked case. The scanner found 68 final-month windows with scored activity, zero historical ghost accounts and 226 sustained-activity leads. Monthly LDAP timing cannot establish the exact termination date. Review the evidence before cutting access.
+
+Open AD Directory, select APG0307 and compare Own profile with the 48 MB export. Inspect a case email by source ID, including messages outside the flag queue. In API security, filter internal activity to separate shared-session concerns from offboarding and repeated outward transfers. See [thresholds and limitations](docs/API_SEC.md) and [benchmark lift](docs/RESULTS.md#base-rate-lift).
+
+These incidents motivate the exercises. The simulations do not reproduce or attribute the incidents.
+
+| Reference | Question for the analyst |
+| --- | --- |
+| [Snowflake customer data theft](https://cloud.google.com/blog/topics/threat-intelligence/unc5537-snowflake-data-theft-extortion) | Did an account without MFA request a warehouse export? |
+| [Coinbase support bribery](https://www.coinbase.com/blog/protecting-our-customers-standing-up-to-extortionists) | Did a permitted account read unusually many distinct records? |
+| [Bybit](https://www.bybit.com/en/press/post/bybit-confirms-security-integrity-amid-safe-wallet-incident-no-compromise-in-infrastructure-blt9986889e919da8d2) and [WazirX preliminary account](https://wazirx.com/blog/preliminary-report-cyber-attack-on-wazirx-multisig-wallet/) | Does the execution digest match the independently approved preview? |
+| [US v. Linwei Ding](https://www.justice.gov/opa/pr/former-google-engineer-found-guilty-economic-espionage-and-theft-confidential-ai-technology) | Do repeated transfers warrant an intellectual property review? |
+| [FTC guidance on crypto extortion](https://consumer.ftc.gov/articles/what-know-about-cryptocurrency-scams) | Does the message pair a wallet-shaped string with cryptocurrency or ransom language? |

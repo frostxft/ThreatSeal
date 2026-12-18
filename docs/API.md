@@ -150,3 +150,32 @@ Example request body:
 Use GET /v1/investigate/{actor}?day=YYYY-MM-DD for any recorded activity day. A day without findings still returns summarized events when present. No recorded activity returns 404.
 
 GET /v1/investigate/{actor}/events?from=YYYY-MM-DD&to=YYYY-MM-DD returns actor, from, to and events. The window includes both dates, covers at most 60 calendar days and uses the same event summaries, LDAP context and source IDs as the day view. Range results contain the selected account's own recorded activity. The day view can also include linked evidence from other accounts or dates.
+
+## Employee directory and linked investigations
+
+| Route | Contract |
+| --- | --- |
+| `GET /v1/directory` | Search with `q`, exact `role`, `status` (empty, active, departed, quarantined or privileged) and `limit` (1–1000, default 150). Returns `{summary, users}`. Counts and role options cover the entire directory before filtering. Privilege overlaps employment status. |
+| `GET /v1/directory/{actor}` | One profile or 404. Without the snapshot the list is empty. |
+| `GET /v1/api-sec/internal-threats` | `kind=all|handoff|offboarding|drip` and `limit=100` (1–1000). The combined feed interleaves groups. Each finding includes identities, time, severity, summary and a nullable investigation link. |
+| `POST /v1/authorize` | Requires `actor` and `endpoint`. Optional additions include `pc`, `response_bytes`, `mfa_verified`, `payload_sha256`, `expected_payload_sha256`, `second_approver` and `strict_ad_lifecycle`. See [policy and examples](API_SEC.md). |
+
+Example directory record from the historical snapshot
+
+```json
+{
+  "actor": "APG0307", "display_name": "Aaron Porter Gutierrez",
+  "email": "Aaron.Porter.Gutierrez@dtaa.com", "role": "ProductionLineWorker",
+  "department": "3 - Assembly", "team": "1 - AssemblyDept",
+  "supervisor": "SCP0130", "supervisor_name": "Shannon Chantale Price",
+  "usual_pc": "PC-6381", "first_month": "2009-12", "last_seen_month": "2011-05",
+  "leaver": false, "quarantined": false, "status": "active", "privilege": "standard",
+  "in_scored_cohort": false, "peak_score": null, "linked_case_url": null
+}
+```
+
+The directory derives mailboxes from names. The most frequent workstation assignment across snapshots gives the usual PC. Local quarantine overrides the LDAP status. `in_scored_cohort` reflects membership in the current ranked queue (253 positive peaks among 300 imported histories). Open a profile with `/?view=ad&actor=APG0307`.
+
+Every email inspection includes `ad_status` with one of `verified_member`, `service_mailbox`, `not_in_directory`, `name_email_mismatch`, `departed_member` or `external`. A match describes identity metadata only. Sender authentication remains separate. An incomplete name-only fallback cannot establish mailbox absence, so it adds no unknown-sender points.
+
+`GET /v1/email/{id}` checks the queue and fixtures, then looks up exact email IDs in the events and attached context databases. URL-encode the ID for both this route and `/?view=email&id=…`. Even zero-score messages are inspectable. Missing IDs return 404. CERT responses use the attributed sender for AD status, `auth_status="not_present_in_source"` and `body_preview=null`. A linked investigation can refer to a different suspected operator.

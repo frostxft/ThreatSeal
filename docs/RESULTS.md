@@ -2,6 +2,18 @@
 
 The self baseline reached **0.913 day ROC-AUC**, **60% account precision at 10**, and retrieved accounts from all three scenarios in its top 20 on the held-out period. The validation-selected hybrid reached **0.812 ROC-AUC** and **20% account precision at 10**. It missed the sole scenario 3 account in its top 20. The selected hybrid missed the acceptance targets. It improved on the original rules in day ROC-AUC, account precision at 10, and evidence recall. Scenario 3 recall remained zero.
 
+## Base-rate lift
+
+The held-out test period contains 154 positive account-days out of 15,297 (1.01%). Dividing the PR-AUC in `.data/v2-results.json` (the `PR` field) by this prevalence gives the following lift over random ranking.
+
+| Method | Test day PR-AUC | Lift |
+| --- | ---: | ---: |
+| Self baseline | 0.11057 | 11.0× |
+| Neural autoencoder | 0.07938 | 7.9× |
+| Original three rules | 0.04714 | 4.7× |
+
+Across the full timeline, 966 of 93,026 account-days were positive (1.04%). **Test** account P@10 was 60%, about 2.6× the enriched cohort rate of 70/300 (23.3%). This compares different populations for context. Only 13 scenario accounts were active in test. Full-timeline self-baseline P@10 was 100%. The team selected the dashboard ranking after inspecting the benchmark, so independent validation is still needed.
+
 ## Reproduce
 
 Run `uv run python -m backend.benchmark ~/Downloads/ThreatSeal-CERT/answers.tar.bz2` after building v2 features and scores. The command writes `.data/v2-results.json`.
