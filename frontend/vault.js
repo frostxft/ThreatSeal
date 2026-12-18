@@ -56,9 +56,38 @@ function showDocument(doc) {
       doc.owner_actor,
   );
   add(panel, "code", "SHA-256 " + doc.content_sha256);
+
+  const summaryBox = add(panel, "dl", "", "vt-kv");
+  const kvRow = (label, value) => {
+    add(summaryBox, "dt", label);
+    add(summaryBox, "dd", value);
+  };
+  const directList = [
+    doc.owner_actor + " (owner)",
+    ...doc.allowed_actors.filter((a) => a !== doc.owner_actor),
+  ].join(", ");
+  kvRow("Allowed users", directList);
+  kvRow(
+    "Allowed roles",
+    doc.classification === "internal"
+      ? "All active employees"
+      : doc.allowed_roles.join(", ") || "Owner / granted users only",
+  );
+  const ruleText =
+    doc.classification === "restricted" || doc.require_dual_approval
+      ? "Requires MFA verified + a second active privileged approver (e.g. AMM0014)."
+      : doc.classification === "confidential"
+        ? "Requires ACL/role access. High-risk CP1 insiders (score ≥ 15) automatically need MFA + dual approval."
+        : "Open to any active, non-quarantined employee.";
+  kvRow("Access rule", ruleText);
+  kvRow("At-rest security", "Hybrid PQC (ML-KEM-768 + X25519 + AES-256-GCM) · zero plaintext on disk");
+
+  add(panel, "h3", "Test file access (4-layer check)");
   const fields = line(panel);
   const actor = input(fields, "Open as user", doc.owner_actor);
+  actor.placeholder = "e.g. ARD0509, RKD0604, FBA0348";
   const second = input(fields, "Second approver");
+  second.placeholder = "e.g. AMM0014";
   const options = line(panel);
   const mfa = input(options, "MFA verified", "", "checkbox");
   const strict = input(options, "Strict offboarding", "", "checkbox");
@@ -114,9 +143,10 @@ function showDocument(doc) {
       button(result, "Hide text", clear);
     } else add(result, "a", "Review in API security →").href = "/?view=api";
   }
-  button(actions, "Open document", () => open(false));
-  button(actions, "Simulate 1-byte tamper", () => open(true));
-  button(actions, "Verify integrity", async () => {
+  const openBtn = button(actions, "Open document", () => open(false));
+  openBtn.className = "btn btn--solid";
+  button(actions, "Test tamper (1 byte)", () => open(true));
+  button(actions, "Verify signature", async () => {
     clear();
     await postJson(path + "verify", {});
     add(
@@ -127,7 +157,8 @@ function showDocument(doc) {
     );
   });
   const acl = add(panel, "details");
-  add(acl, "summary", "Access control · Grant or revoke");
+  acl.open = true;
+  add(acl, "summary", "Grant or revoke user access");
   add(
     acl,
     "p",
@@ -144,6 +175,7 @@ function showDocument(doc) {
     );
   const edit = line(acl),
     target = input(edit, "Employee ID");
+  target.placeholder = "e.g. RKD0604";
   for (const action of ["Grant", "Revoke"])
     button(edit, action, async () => {
       if (!target.value.trim()) throw Error("Enter an employee ID.");
@@ -168,6 +200,12 @@ function showDocument(doc) {
       "/?view=comms";
     await posture();
   });
+  const footerLinks = line(panel);
+  add(
+    footerLinks,
+    "a",
+    "Check API endpoint access for users →",
+  ).href = "/?view=check";
 }
 async function library(token) {
   const docs = await get(vault);
