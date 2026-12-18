@@ -1,0 +1,199 @@
+"""Local recipient simulation. No message content goes into security logs."""
+
+import sqlite3
+import time
+
+from cryptography.exceptions import InvalidSignature, InvalidTag
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
+from pydantic import Field
+
+from ..api_sec.analyzer import analyze_event
+from ..api_sec.models import ApiEvent, utc_now_iso
+from ..api_sec.router import FALLBACK_DIRECTORY, require_sentinel_key
+from . import crypto, store
+
+
+class Send(crypto.Route):
+    subject: str = Field(min_length=1, max_length=256)
+    body: str = Field(min_length=1, max_length=12000)
+    simulate_tamper: bool = False
+    simulate_rogue: bool = False
+    strict_ad_lifecycle: bool = False
+
+
+class Recipient(crypto.Strict):
+    as_branch: str = Field(min_length=1, max_length=32)
+
+
+def authorize(x_sentinel_key: str | None = Header(None)):
+    require_sentinel_key(x_sentinel_key)
+
+
+def make_router(path, state, policy):
+    router = APIRouter(prefix="/v1/comms", tags=["Secure comms"])
+    storage = store.Store(path.parent)
+    protected = [Depends(authorize)]
+
+    def deny(action, reason, actor="UNKNOWN"):
+        if (
+            actor not in state.directory
+            and actor not in FALLBACK_DIRECTORY
+            and actor not in state.profiles
+        ):
+            actor = "UNKNOWN"
+        event = ApiEvent(
+            ts=utc_now_iso(),
+            actor=actor,
+            method="POST",
+            endpoint="/v1/comms/" + action,
+            status=403,
+            scenario="secure_comms",
+            synthetic=True,
+        )
+        alert = analyze_event(event, [], policy.api_sec, {}, state.profiles)
+        alert.update(
+            score=100,
+            raw_score=100,
+            verdict="high",
+            top_reason=reason,
+            categories=["secure_comms"],
+            reasons=[
+                {
+                    "code": "comms_denied",
+                    "category": "secure_comms",
+                    "points": 100,
+                    "severity": "high",
+                    "plain_title": reason,
+                    "plain_summary": reason,
+                    "explanation": reason,
+                    "evidence": {"status": 403},
+                }
+            ],
+        )
+        state.api_store().record(event, alert)
+        raise HTTPException(403, reason)
+
+    def trusted(db, ca, branch, action, actor):
+        row = db.execute(
+            "SELECT revoked FROM branches WHERE id=?", (branch,)
+        ).fetchone()
+        if not row or branch not in ca.keys:
+            deny(action, "Unregistered branch", actor)
+        if row[0]:
+            deny(action, "Branch revoked", actor)
+        if not ca.describe(branch)["cert_verified"]:
+            deny(action, "Invalid branch certificate", actor)
+
+    def verify(ca, env, action):
+        try:
+            if action == "messages":
+                return crypto.verify_signature(ca, env)
+            return crypto.unseal(ca, env)
+        except InvalidSignature:
+            deny(
+                action,
+                "Signature rejected · altered message or untrusted signer",
+                env.sender_actor,
+            )
+        except (ValueError, InvalidTag, KeyError):
+            deny(action, "Invalid encrypted envelope", env.sender_actor)
+
+    @router.get("/branches")
+    def branches():
+        with storage.transaction() as (db, ca):
+            return [
+                dict(
+                    **ca.describe(branch),
+                    status="revoked" if revoked else "active",
+                    algorithms=crypto.SUITE,
+                )
+                for branch, revoked in db.execute("SELECT * FROM branches")
+            ]
+
+    @router.post("/branches/{branch_id}/revoke", dependencies=protected)
+    @router.post("/branches/{branch_id}/trust", dependencies=protected)
+    def set_trust(
+        branch_id: str, request: Request, x_admin_actor: str | None = Header(None)
+    ):
+        revoke = request.url.path.endswith("/revoke")
+        with storage.transaction() as (db, ca):
+            if branch_id not in ca.keys:
+                raise HTTPException(404, "Unknown branch")
+            if not revoke and not ca.describe(branch_id)["cert_verified"]:
+                deny("trust", "Invalid branch certificate")
+            db.execute("UPDATE branches SET revoked=? WHERE id=?", (revoke, branch_id))
+            return {
+                "branch_id": branch_id,
+                "status": "revoked" if revoke else "active",
+                "admin_actor": x_admin_actor,
+            }
+
+    def accept(item, action, strict):
+        actor = item.sender_actor
+        with storage.transaction() as (db, ca):
+            for branch in (item.from_branch, item.to_branch):
+                trusted(db, ca, branch, action, actor)
+            profile = state.profiles.get(
+                actor, state.directory.get(actor, FALLBACK_DIRECTORY.get(actor))
+            )
+            if profile is None:
+                deny(action, "Unknown directory account", actor)
+            if state.api_store().is_quarantined(actor):
+                deny(action, "Sender quarantined", actor)
+            if strict and profile.get("leaver"):
+                deny(action, "Sender departed", actor)
+            env = crypto.seal(ca, item) if isinstance(item, Send) else item
+            if abs(int(time.time()) - env.ts) > 300:
+                deny(action, "Timestamp outside 300 second window", actor)
+            if db.execute(
+                "SELECT 1 FROM seen_nonces WHERE nonce=?", (env.nonce,)
+            ).fetchone():
+                deny(action, "Replay rejected · nonce already used", actor)
+            verify(ca, env, action)
+            try:
+                store.insert(db, env)
+            except sqlite3.IntegrityError:
+                deny(action, "Duplicate message", actor)
+            return crypto.describe(env)
+
+    @router.post("/send", dependencies=protected)
+    def send(item: Send):
+        return accept(item, "send", item.strict_ad_lifecycle)
+
+    @router.post("/relay", dependencies=protected)
+    def relay(item: crypto.Envelope, strict_ad_lifecycle: bool = False):
+        return accept(item, "relay", strict_ad_lifecycle)
+
+    @router.get("/messages")
+    def messages():
+        with storage.transaction() as (db, ca):
+            results = []
+            for env in store.inbox(db):
+                verify(ca, env, "messages")
+                results.append(crypto.describe(env))
+            return results
+
+    @router.delete("/messages", dependencies=protected)
+    def clear():
+        with storage.transaction() as (db, _):
+            count = db.execute("DELETE FROM messages").rowcount
+            db.execute("DELETE FROM seen_nonces")
+            return {"cleared": count}
+
+    @router.post("/messages/{msg_id}/decrypt", dependencies=protected)
+    def decrypt(msg_id: str, item: Recipient, response: Response):
+        response.headers["Cache-Control"] = "no-store"
+        with storage.transaction() as (db, ca):
+            row = db.execute(
+                "SELECT envelope FROM messages WHERE id=?", (msg_id,)
+            ).fetchone()
+            if not row:
+                raise HTTPException(404, "Message not found")
+            env = crypto.Envelope.model_validate_json(row[0])
+            if env.msg_id != msg_id or env.to_branch != item.as_branch:
+                deny("decrypt", "Recipient branch mismatch")
+            for branch in (env.from_branch, env.to_branch):
+                trusted(db, ca, branch, "decrypt", env.sender_actor)
+            return verify(ca, env, "decrypt")
+
+    return router

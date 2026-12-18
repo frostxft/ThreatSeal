@@ -61,6 +61,8 @@ def inspection(config, reasons, **fields):
         "attachments": [],
         "lookalikes": [],
         "body_preview": None,
+        "body_length": 0,
+        "body_sha256": None,
         "summary": None,
         **fields,
     }
@@ -199,6 +201,10 @@ def score_email(email, policy, ldap_users, history_ctx=None):
         reasons,
         id="live-" + ident,
         source="live",
+        body_length=len(email["body"]),
+        body_sha256=hashlib.sha256(email["body"].encode()).hexdigest()
+        if email["body"]
+        else None,
         ad_status=status,
         linked_actor=actor,
         synthetic=False,

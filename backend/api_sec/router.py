@@ -190,6 +190,8 @@ def make_router(cert_db_path, connect_cert, policy, state):
                 )
             return cached_store
 
+    state.api_store = get_store
+
     def directory():
         return {**FALLBACK_DIRECTORY, **state.profiles}
 

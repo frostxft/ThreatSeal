@@ -12,6 +12,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from . import cases as investigation
 from .api_sec.router import AuthorizeRequest, require_sentinel_key
 from .api_sec.router import make_router as make_api_sec_router
+from .comms.router import make_router as make_comms_router
 from .detector import index
 from .directory import load_directory, register_directory
 from .exports import ChainError, append_export, digest, read_chain, verify_bytes
@@ -126,6 +127,7 @@ def create_app(path=DB):
             make_api_sec_router(path, connect, POLICY, app.state)
         )
         app.include_router(api_sec_router)
+        app.include_router(make_comms_router(path, app.state, POLICY))
 
         @app.post("/v1/authorize", tags=["API Security"])
         def authorize(
