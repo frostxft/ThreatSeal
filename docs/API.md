@@ -209,3 +209,54 @@ HKDF-SHA256 takes the X25519 secret followed by the ML-KEM secret, salted by the
 `x25519_bytes`, `mlkem_ct_bytes`, `mldsa_sig_bytes` and `ciphertext_bytes` measure decoded components. `total_wire_bytes` and `envelope_sha256` measure canonical raw envelope JSON. Entropy is Shannon bits per ciphertext byte including the tag.
 
 Email analysis returns `body_preview: null`, `body_length` in parsed characters and `body_sha256` over parsed UTF-8 text when available. Missing content yields zero and null. A digest can reveal repeated or guessable content. Header, URL and attachment signals remain visible.
+
+## Vault and forensic audit
+
+These routes are mounted with API security. Set `X-Sentinel-Key` on POST requests and custody packet downloads when the server has an API key. A supplied `X-Admin-Actor` is checked against the directory. Unknown IDs return 422. The dashboard uses the unkeyed loopback configuration. The fallback directory enables fixture accounts without a CERT snapshot.
+
+### Corporate Vault
+
+| Method and route | Behavior |
+| --- | --- |
+| GET /v1/overview/posture | Ranked cases, CERT email flags, envelope and active branch counts, document count and audit verification |
+| GET /v1/vault/docs | Verified metadata only, including document identifiers and SHA-256 |
+| POST /v1/vault/docs | Encrypt UTF-8 text up to 65,536 bytes. Supply title, file_name, content_text, classification and owner_actor. Optional home_branch defaults to CORPORATE. allowed_actors and allowed_roles default to empty lists. require_dual_approval defaults to false. |
+| POST /v1/vault/docs/{id}/open | Return allowed, reasons, risk_context and transient content_text on success. Policy and integrity denials return 403 with reasons and alert_id. |
+| POST /v1/vault/docs/{id}/acl | Supply grant_actor, revoke_actor or a replacement allowed_roles list. Requires a non-quarantined owner or privileged analyst header. |
+| POST /v1/vault/docs/{id}/verify | Verify signed metadata, branch trust, signature, GCM tag, document ID and digest. Returns ok without text. |
+| POST /v1/vault/docs/{id}/share | Supply sender_actor and to_branch. An optional note accompanies a signed encrypted reference containing doc_id, title, classification and content_sha256. Avoid sensitive notes. |
+
+Example open request
+
+```json
+{"actor":"FBA0348","mfa_verified":true,"second_approver":"AMM0014","strict_ad_lifecycle":false,"simulate_tamper":false,"pc":null}
+```
+
+The owner, an explicit grant or a matching role satisfies the ACL. Active employees also have internal access. Quarantine blocks opening. Strict lifecycle blocks historical leavers. Restricted documents, explicit dual approval and CP1 scores of at least 15 on non-internal documents require MFA and another active privileged, non-quarantined approver. The CP2 email count supplies context only. Identity and approvals are simulated. Sharing a reference checks permissions and branch delivery separately from content release.
+
+The vault uses CP3 with a distinct `vault-v1|` HKDF prefix. The encrypted subject binds the document ID and the body contains base64-encoded UTF-8 bytes. The local root signs metadata separately. Seed and upload register the content hash without replacing existing registry entries. Hash matches establish byte equality and cannot identify modified versions. Metadata, access rules, digests and audit notes are readable on disk.
+
+### Audit and investigations
+
+| Method and route | Behavior |
+| --- | --- |
+| POST /v1/audit/session | event_type is dashboard.sign_in, dashboard.sign_out, dashboard.view or case.viewed. target_id identifies the tab or suspect. Views without attribution use anonymous_viewer. |
+| GET /v1/audit/events | Newest first. Filter with event_type (exact or family), actor, target, case_id, outcome and limit (1–500). |
+| GET /v1/audit/verify | Check sequence, predecessor digest, digest and ML-DSA-65 signature for each entry through the first failure. Returns ok, checked_count, head_sha256, root_fingerprint, first_broken_seq and error. |
+| GET /v1/audit/custody | Assigned investigations including their current status |
+| GET /v1/audit/custody/{actor} | custody, custody_history and related_audit_events |
+| POST /v1/audit/custody/{actor}/claim | Requires an active privileged analyst. A second claim returns 409. |
+| POST /v1/audit/custody/{actor}/transfer | Current custodian supplies another active privileged to_actor and nonblank reason. |
+| POST /v1/audit/custody/{actor}/status | Current custodian supplies status (open, in_review, escalated or closed) and optional note. Repeating a status creates a note. |
+| GET /v1/audit/custody/{actor}/export | Downloads a signed JSON packet, logs the export and records a receipt containing its digest. |
+
+The audit ledger uses WAL and serialized writes. Custody mutations and their signed records commit together. Cross-system hooks are best effort because stores are separate. An unavailable ledger can leave gaps. The chain covers recorded events, not all possible actions. Dashboard views are deduplicated per analyst and target for ten seconds.
+
+### Verify a custody packet
+
+1. Compare SHA-256 of the exact downloaded bytes with the separately retained X-Checksum-SHA256 header. Check X-Signature-Alg equals ML-DSA-65.
+2. Parse JSON and remove only packet_sha256 and ml_dsa_65_signature. Hash the remaining canonical JSON using sorted keys, compact separators and unescaped Unicode encoded as UTF-8. Compare against packet_sha256.
+3. Check the SHA-256 fingerprint of the independently trusted raw root public key against root_pubkey_fingerprint. Verify the decoded base64 signature over the 32 digest bytes. Never share the private comms key file.
+4. Compare the audit and case-export heads with independent receipts. The audit head includes the custody export action and precedes the packet receipt. Related events are a filtered subset. Verify the complete ledger separately.
+
+Serialization is deterministic for a given signed packet. Each new download records a new event, timestamp and signature, so successive files differ. Linked vault records include only IDs and digests for documents owned by or directly granted to the suspect.

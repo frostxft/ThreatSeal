@@ -25,6 +25,8 @@ A six-recipient email leaves Francis Brian Armstrong’s account at 20:01. His w
 
 ## Key features
 
+The desk has seven tabs. The separate **Audit chain** action checks evidence files. The **Vault & Audit** tab tracks document access and investigation custody.
+
 | Workspace | What an analyst can do |
 | --- | --- |
 | **Cases** | Search employees, compare daily activity with personal and role baselines, inspect up to 60 days at a time and expand the evidence graph. |
@@ -33,6 +35,7 @@ A six-recipient email leaves Francis Brian Armstrong’s account at 20:01. His w
 | **AD Directory** | Find an employee, follow the supervisor relationship, inspect the usual workstation and open a linked case when available. |
 | **Check status** | Compare directory lifecycle with local quarantine, build a request and inspect its simulated HTTP response, reasons and latency. |
 | **[Secure comms](http://127.0.0.1:8080/?view=comms)** | Send encrypted branch messages, verify signatures and investigate rejected deliveries. |
+| **[Vault & Audit](http://127.0.0.1:8080/?view=vault)** | Encrypt documents, test access decisions, identify the current investigator and verify the signed forensic ledger. |
 | **Audit chain** | Download case evidence, verify the exact bytes and compare the export chain with a separately saved receipt. |
 
 ## System workflow
@@ -143,6 +146,8 @@ backend/
 ├── cases.py, directory.py, exports.py     Investigation, identity and custody
 ├── phishing/                              Message parsing and inspection
 ├── api_sec/                               Authorization, signals and alert storage
+├── audit/                                 Signed events and case custody
+├── vault/                                 Encrypted documents and access checks
 ├── comms/                                 Branch certificates and encrypted envelopes
 ├── sentinel_sdk.py                        Standalone Python client
 └── main.py                                FastAPI application
@@ -172,6 +177,14 @@ Open [ThreatSeal](http://127.0.0.1:8080/) or [interactive API documentation](htt
 Open the sixth tab, **Secure comms**, and start the live stream. Four office messages arrive. Two more fail signature verification and appear in API security. Try recipient decryption and replay rejection in the [walkthrough](CHECKPOINTS.md#checkpoint-3--secure-the-branches).
 
 The local service combines X25519 and ML-KEM-768, encrypts with AES-256-GCM and signs with ML-DSA-65. It stores envelopes in `.data/comms.sqlite` and all private keys in `.data/comms-keys.json`. Keep both private. This single-host demo sees plaintext at the endpoints and simulates branch identity. In production each office would hold its own keys on a separate server or HSM.
+
+### Checkpoint 4 · The Insider Threat & Corporate Vault
+
+Open **Vault & Audit** and select **Q4 Executive Compensation**. Try opening as FBA0348, then check MFA and enter AMM0014 as the second approver. Compare the decision with **Simulate 1-byte tamper**. Follow the denial into API security and the signed ledger. From **Cases**, claim an investigation and download its sealed custody packet.
+
+[Follow the four-checkpoint walkthrough](CHECKPOINTS.md#checkpoint-4--the-insider-threat--corporate-vault) · [Review the API and verification procedure](docs/API.md#vault-and-forensic-audit)
+
+The local demo uses selected identities and simulated approval inputs. Keep it on loopback. Document content is encrypted at rest. Filenames, titles, hashes, access rules and audit details remain visible. Never enter real secrets in demo records.
 
 ### Prepare the CERT snapshot
 

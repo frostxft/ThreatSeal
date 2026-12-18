@@ -77,3 +77,27 @@ assert message["subject"] == "Dispatch"
 ```
 
 Pass `strict_ad_lifecycle=True` to reject departed directory senders. For a local negative test pass either `simulate_tamper=True` or `simulate_rogue=True`. Expect `SentinelAPIError` with HTTP 403. Avoid logging the returned plaintext. In a standalone copy import from `sentinel_sdk`.
+
+## Corporate Vault and forensic audit
+
+Four stdlib helpers share the client's API key and HTTP error handling. Use the local trusted service. This example creates a persistent synthetic document and two audit events.
+
+```python
+from backend.sentinel_sdk import SentinelClient
+
+client = SentinelClient(admin_actor="FBA0348", timeout=10)
+inventory = client.list_vault_docs()
+doc = client.upload_vault_doc(
+    title="Dispatch checklist", file_name="dispatch.txt",
+    content_text="Confirm dock assignment.", classification="restricted",
+    owner_actor="FBA0348", home_branch="SCRANTON",
+)
+opened = client.open_vault_doc(
+    doc["doc_id"], "FBA0348", mfa_verified=True, second_approver="AMM0014"
+)
+assert opened["allowed"]
+receipt = client.verify_audit()
+assert receipt["ok"]
+```
+
+Upload accepts allowed_actors, allowed_roles and require_dual_approval. Opening accepts strict_ad_lifecycle, pc and simulate_tamper. A denial raises SentinelAPIError with the server’s reasons. Avoid logging decrypted content. Preserve the verification head independently for later comparison.

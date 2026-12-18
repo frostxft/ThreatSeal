@@ -111,3 +111,25 @@ These incidents motivate the exercises. The simulations do not reproduce or attr
 A local ML-DSA-65 root signs each office identity and its three public-key fingerprints. Each message combines ephemeral X25519 and ML-KEM-768 secrets through HKDF-SHA256. AES-256-GCM encrypts the subject and body with authenticated routing fields. The sender signs a SHA-256 digest covering those fields, both exchange components and ciphertext. Acceptance checks the directory, quarantine, certificates, freshness, nonce, signature and GCM tag. SQLite commits the nonce and envelope together. See the [wire contract](docs/API.md#secure-comms).
 
 This laptop plays every office. The browser sends plaintext to the local service, which holds all private keys. Selecting a recipient simulates its identity. A deployment needs authenticated office and employee sessions, protected transport, independent private-key custody, a separately trusted root, key rotation and durable replay history. The demo does not provide forward secrecy against later compromise of both recipient private exchange keys.
+
+## Checkpoint 4 · The Insider Threat & Corporate Vault
+
+**Requirement** · Identify unusual access, control corporate documents and preserve who handled an investigation.
+
+**Conflict** · A direct permission can outlive an employee's normal duties. A file can be renamed, and an investigation can change hands without a reliable record.
+
+**Revision** · Combine the CP1 peak score and directory state with document permissions. Show CP2 email context and flag denied attempts in API security. Reuse CP3 branch cryptography for vault contents and sign forensic events with the local root.
+
+**SDGs** · SDG 9 covers resilient infrastructure, SDG 12 responsible information handling and SDG 16 accountable investigations.
+
+### Walkthrough
+
+1. Start with [Vault & Audit](http://127.0.0.1:8080/?view=vault). Confirm four seeded documents. Select **Q4 Executive Compensation**. Try ARD0509 and inspect the access denial. Switch to owner FBA0348, select MFA and enter AMM0014 as the independent approver. Open the document.
+2. Choose **Simulate 1-byte tamper** with the same approvals. Inspect the 403 in API security. **Verify integrity** checks the original stored envelope. The temporary modification never reaches disk.
+3. Select **Client Pricing Matrix 2026**. Sign in as FBA0348 and grant RKD0604 direct access. Leave strict offboarding off for the historical demonstration. Try opening as RKD0604 with no approvals. On this snapshot the CP1 peak is 36.0. The threshold of 15 is a demo policy choice. Repeat with MFA and AMM0014, then enable strict offboarding to see the departure block. Revoke the grant afterwards.
+4. Upload a small synthetic text file. Compare its SHA-256 to API security’s sensitive file registry. Use identical bytes with a different filename in the hash check. Choose **Share via Comms** and decrypt the reference in **Secure comms**. A reference grants no permission to open the file.
+5. In [Cases](http://127.0.0.1:8080/?actor=RKD0604), select **Claim** as FBA0348. Record a review note and transfer to AMM0014 with a reason. Switch analyst to continue the review. Open the timeline and export a custody packet. In **Forensic Audit & Custody**, filter by case events and verify the chain. Save the head and root fingerprint independently.
+
+### Scope of the evidence
+
+The custody packet uses terminology from ISO/IEC 27037 and NIST SP 800-86 for a local prototype. It records handling and integrity checks without claiming certification or legal admissibility. A signed entry attests to recorded input. Dashboard sign-in, MFA and second approval are simulated assertions. Production needs authenticated identities, independent approval challenges, externally pinned verification keys and immutable receipts. Local verification alone cannot detect replacement of the complete trust store or removal of a valid suffix without an independent saved head.
