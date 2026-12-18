@@ -42,6 +42,42 @@ let selected = "";
 let request = 0;
 let lastQueueKey = "";
 const caseCache = new Map();
+let custodyMap = new Map();
+let custodySig = "";
+
+function signedInAdminId() {
+  try {
+    return JSON.parse(sessionStorage.getItem("threatseal.admin"))?.actor || "";
+  } catch {
+    return "";
+  }
+}
+
+async function refreshCustodyMap() {
+  try {
+    const rows = await get("audit/custody");
+    custodyMap = new Map(
+      (Array.isArray(rows) ? rows : []).map((r) => [r.actor, r]),
+    );
+    custodySig = (Array.isArray(rows) ? rows : [])
+      .map((r) => `${r.actor}:${r.custodian_id}:${r.status}`)
+      .join(",");
+    if (leads.length) renderQueue();
+  } catch {
+    /* keep prior custody map */
+  }
+}
+
+document.addEventListener("custody-change", refreshCustodyMap);
+document.addEventListener("analyst-change", () => {
+  if (leads.length) renderQueue();
+  document
+    .querySelector(".vt-custody")
+    ?.dispatchEvent(new Event("case-open"));
+});
+document.addEventListener("desk-view", (e) => {
+  if (e.detail === "cases") refreshCustodyMap();
+});
 
 function normalizeLead(item) {
   const actor = String(item.actor || "").toUpperCase();
@@ -175,7 +211,8 @@ function renderQueue() {
 
   countEl.textContent = String(matches.length);
 
-  const key = matches.map((m) => m.actor).join("\0");
+  const me = signedInAdminId();
+  const key = me + "|" + custodySig + "|" + matches.map((m) => m.actor).join("\0");
   if (key === lastQueueKey && queue.children.length > 0 && matches.length > 0) {
     for (const btn of queue.querySelectorAll(".queue-item")) {
       btn.setAttribute("aria-pressed", String(btn.dataset.actor === selected));
@@ -249,11 +286,24 @@ function renderQueue() {
       [item.day, stageLabel].filter(Boolean).join(" · "),
       "queue-item__meta mono-dim",
     );
+    const custody = custodyMap.get(item.actor);
+    const custodyText = custody?.custodian_id
+      ? (custody.custodian_id === me
+          ? "Investigating: You (" + custody.custodian_id + ")"
+          : "Investigating: " +
+            (custody.custodian_name || custody.custodian_id) +
+            " (" +
+            custody.custodian_id +
+            ")") +
+        " · " +
+        String(custody.status || "open").replaceAll("_", " ").toUpperCase()
+      : "Unassigned";
+    const custodyRow = el("span", custodyText, "queue-item__meta mono-dim");
 
     button.append(topRow);
     if (subRow) button.append(subRow);
     if (badgesRow) button.append(badgesRow);
-    button.append(reasonRow, metaRow);
+    button.append(reasonRow, metaRow, custodyRow);
 
     button.addEventListener("click", () => openCase(item.actor, item.day));
     frag.append(button);
@@ -868,6 +918,7 @@ try {
     renderStageFilters();
     search.addEventListener("input", renderQueue);
     renderQueue();
+    refreshCustodyMap();
 
     const params = new URLSearchParams(location.search);
     const paramActor = params.get("actor")?.toUpperCase() || "";

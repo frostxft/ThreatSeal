@@ -355,15 +355,32 @@ export function custodyBar(actor) {
       c = data.custody;
     bar.replaceChildren();
     const controls = line(bar);
+    const who = c.custodian_id
+      ? (c.custodian_name || c.custodian_id) + " (" + c.custodian_id + ")"
+      : "Unassigned";
     add(
       controls,
       "strong",
-      c.case_id + " · " + c.status + " · " + (c.custodian_name || "Unassigned"),
+      c.case_id + " · " + c.status.replaceAll("_", " ") + " · " + who,
     );
+    let me = null;
+    try {
+      me = JSON.parse(sessionStorage.getItem("threatseal.admin"))?.actor || null;
+    } catch {
+      /* ignore */
+    }
+    if (c.custodian_id && me && c.custodian_id !== me) {
+      add(
+        bar,
+        "small",
+        "Currently investigated by " + who + " — use Transfer to take over.",
+      );
+    }
     async function change(action, payload) {
       if (!(await requireAdmin())) return;
       await postJson(path + "/" + action, payload);
       await load();
+      document.dispatchEvent(new Event("custody-change"));
     }
     if (!c.custodian_id)
       button(controls, "Claim", () => change("claim", {}), warn);
