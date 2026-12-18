@@ -407,14 +407,19 @@
         <label>Message<textarea name="body" rows="3" required maxlength="12000"></textarea></label>
         <div class="cm-actions">
           <button class="btn btn--solid">Send encrypted</button>
-          <button class="btn btn--outline" value="simulate_tamper">Simulate 1-byte tamper</button>
-          <button class="btn btn--outline" value="simulate_rogue">Simulate rogue branch</button>
+          <button class="btn btn--outline" value="simulate_tamper" formnovalidate>Test tamper (1 byte)</button>
+          <button class="btn btn--outline" value="simulate_rogue" formnovalidate>Test rogue branch</button>
         </div>
       </form>
     </div>
     <section class="cm-panel">
       <div class="cm-row"><h2>Encrypted envelope inbox</h2><button class="btn btn--outline" id="cm-refresh">Refresh</button></div>
       <div id="cm-inbox"></div>
+    </section>
+    <section class="cm-panel">
+      <div class="cm-row"><h2>Rejected &amp; tampered envelopes</h2><span id="cm-rejected-count">0 blocked</span></div>
+      <p>Dropped before entering the inbox (HTTP 403). Stored as metadata and ciphertext preview only — zero plaintext.</p>
+      <div id="cm-rejected"></div>
     </section>
     <div id="cm-toast" role="status" hidden></div>
   </main>

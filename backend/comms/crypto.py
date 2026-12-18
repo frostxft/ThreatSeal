@@ -160,7 +160,7 @@ def digest(aad, epk, ct, payload):
     return hashlib.sha256(aad + epk + ct + payload).digest()
 
 
-def seal(authority, request, *, domain=b""):
+def seal(authority, request, *, domain=b"", meta_out=None):
     receiver = authority.keys[request.to_branch]
     signing = (
         Signing.generate()
@@ -184,8 +184,20 @@ def seal(authority, request, *, domain=b""):
     plaintext = canonical({"subject": request.subject, "body": request.body})
     payload = cipher(header, shared, domain).encrypt(nonce, plaintext, aad)
     signature = signing.sign(digest(aad, epk, ct, payload))
+    if meta_out is not None:
+        meta_out["actual_signer_fingerprint"] = fingerprint(signing)
+        meta_out["payload_sha256_before"] = hashlib.sha256(payload).hexdigest()
     if request.simulate_tamper:
-        payload = bytes([payload[0] ^ 1]) + payload[1:]
+        orig_byte = payload[0]
+        flipped_byte = orig_byte ^ 1
+        payload = bytes([flipped_byte]) + payload[1:]
+        if meta_out is not None:
+            meta_out["tamper_diff"] = {
+                "offset": 0,
+                "original_hex": f"0x{orig_byte:02x}",
+                "tampered_hex": f"0x{flipped_byte:02x}",
+            }
+            meta_out["payload_sha256_after"] = hashlib.sha256(payload).hexdigest()
     return Envelope(
         **header.model_dump(),
         x25519_epk=encode(epk),

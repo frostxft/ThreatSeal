@@ -106,6 +106,70 @@
 #comms-view .cm-bad {
   color: var(--danger);
 }
+#comms-view .cm-rej-card {
+  border-top: 1px solid var(--border, #262932);
+  padding: 14px 0 6px;
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+#comms-view .cm-rej-card:first-child {
+  border-top: none;
+  margin-top: 0;
+  padding-top: 4px;
+}
+#comms-view .cm-badge {
+  display: inline-block;
+  font-size: 11px;
+  font-family: var(--mono, monospace);
+  letter-spacing: 0.04em;
+  padding: 2px 7px;
+  margin-left: 8px;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  vertical-align: middle;
+}
+#comms-view .cm-kv {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 4px 12px;
+  margin: 0;
+  font-family: var(--mono, monospace);
+  font-size: 12px;
+  line-height: 1.5;
+}
+#comms-view .cm-kv dt {
+  color: var(--muted, #9aa3b2);
+  margin: 0;
+}
+#comms-view .cm-kv dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+#comms-view details {
+  margin-top: 4px;
+}
+#comms-view details summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--muted, #9aa3b2);
+  user-select: none;
+}
+#comms-view details summary:hover {
+  color: var(--text, #f2f4f8);
+}
+#comms-view .cm-rej-card pre {
+  margin: 8px 0 0;
+  padding: 12px;
+  background: rgba(0, 0, 0, 0.45);
+  border: 1px solid var(--border, #262932);
+  font-size: 11px;
+  max-height: 260px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
 #cm-toast {
   position: fixed;
   bottom: 22px;

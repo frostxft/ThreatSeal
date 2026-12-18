@@ -34,7 +34,17 @@ def make_router(path, state, policy):
     storage = store.Store(path.parent)
     protected = [Depends(authorize)]
 
-    def deny(action, reason, actor="UNKNOWN"):
+    def deny(
+        action,
+        reason,
+        actor="UNKNOWN",
+        *,
+        kind="denied",
+        env=None,
+        route=None,
+        expected_fp=None,
+        seal_meta=None,
+    ):
         if (
             actor not in state.directory
             and actor not in FALLBACK_DIRECTORY
@@ -71,6 +81,57 @@ def make_router(path, state, policy):
             ],
         )
         state.api_store().record(event, alert)
+        meta = crypto.describe(env) if env is not None else {}
+        from_branch = (
+            env.from_branch
+            if env is not None
+            else (route.from_branch if route is not None else "—")
+        )
+        to_branch = (
+            env.to_branch
+            if env is not None
+            else (route.to_branch if route is not None else "—")
+        )
+        seal_meta = seal_meta or {}
+        actual_fp = seal_meta.get("actual_signer_fingerprint")
+        signer_key_match = (
+            (actual_fp == expected_fp)
+            if (actual_fp is not None and expected_fp is not None)
+            else None
+        )
+        store.record_rejected(
+            storage.rejected_path,
+            {
+                "ts_utc": event.ts,
+                "action": action,
+                "kind": kind,
+                "from_branch": from_branch,
+                "to_branch": to_branch,
+                "sender_actor": actor,
+                "reason": reason,
+                "msg_id": env.msg_id if env is not None else None,
+                "nonce": env.nonce if env is not None else None,
+                "kem_alg": env.kem_alg if env is not None else None,
+                "sig_alg": env.sig_alg if env is not None else None,
+                "expected_signer_fingerprint": expected_fp,
+                "actual_signer_fingerprint": actual_fp,
+                "signer_key_match": signer_key_match,
+                "tamper_diff": seal_meta.get("tamper_diff"),
+                "payload_sha256_before": seal_meta.get("payload_sha256_before"),
+                "payload_sha256_after": seal_meta.get("payload_sha256_after"),
+                "ciphertext_preview": meta.get("ciphertext_preview"),
+                "ciphertext_full": env.ciphertext if env is not None else None,
+                "signature_preview": env.signature[:80] if env is not None else None,
+                "x25519_bytes": meta.get("x25519_bytes"),
+                "mlkem_ct_bytes": meta.get("mlkem_ct_bytes"),
+                "mldsa_sig_bytes": meta.get("mldsa_sig_bytes"),
+                "ciphertext_bytes": meta.get("ciphertext_bytes"),
+                "envelope_sha256": meta.get("envelope_sha256"),
+                "total_wire_bytes": meta.get("total_wire_bytes"),
+                "raw_envelope": meta.get("raw_envelope"),
+                "alert_id": alert.get("alert_id") or alert.get("id"),
+            },
+        )
         state.audit.record_event(
             "comms.rejected",
             "account",
@@ -93,7 +154,12 @@ def make_router(path, state, policy):
         if not ca.describe(branch)["cert_verified"]:
             deny(action, "Invalid branch certificate", actor)
 
-    def verify(ca, env, action):
+    def verify(ca, env, action, *, kind="denied", seal_meta=None):
+        expected_fp = (
+            ca.describe(env.from_branch)["fingerprints"]["sign"]
+            if env.from_branch in ca.keys
+            else None
+        )
         try:
             if action == "messages":
                 return crypto.verify_signature(ca, env)
@@ -103,9 +169,21 @@ def make_router(path, state, policy):
                 action,
                 "Signature rejected · altered message or untrusted signer",
                 env.sender_actor,
+                kind=kind,
+                env=env,
+                expected_fp=expected_fp,
+                seal_meta=seal_meta,
             )
         except (ValueError, InvalidTag, KeyError):
-            deny(action, "Invalid encrypted envelope", env.sender_actor)
+            deny(
+                action,
+                "Invalid encrypted envelope",
+                env.sender_actor,
+                kind=kind,
+                env=env,
+                expected_fp=expected_fp,
+                seal_meta=seal_meta,
+            )
 
     @router.get("/branches")
     def branches():
@@ -157,18 +235,50 @@ def make_router(path, state, policy):
                 deny(action, "Sender quarantined", actor)
             if strict and profile.get("leaver"):
                 deny(action, "Sender departed", actor)
-            env = crypto.seal(ca, item) if isinstance(item, Send) else item
+            seal_meta = {}
+            env = (
+                crypto.seal(ca, item, meta_out=seal_meta)
+                if isinstance(item, Send)
+                else item
+            )
+            expected_fp = (
+                ca.describe(env.from_branch)["fingerprints"]["sign"]
+                if env.from_branch in ca.keys
+                else None
+            )
             if abs(int(time.time()) - env.ts) > 300:
-                deny(action, "Timestamp outside 300 second window", actor)
+                deny(
+                    action,
+                    "Timestamp outside 300 second window",
+                    actor,
+                    kind="stale",
+                    env=env,
+                    expected_fp=expected_fp,
+                    seal_meta=seal_meta,
+                )
             if db.execute(
                 "SELECT 1 FROM seen_nonces WHERE nonce=?", (env.nonce,)
             ).fetchone():
-                deny(action, "Replay rejected · nonce already used", actor)
-            verify(ca, env, action)
+                deny(
+                    action,
+                    "Replay rejected · nonce already used",
+                    actor,
+                    kind="replay",
+                    env=env,
+                    expected_fp=expected_fp,
+                    seal_meta=seal_meta,
+                )
+            reject_kind = "denied"
+            if isinstance(item, Send):
+                if item.simulate_tamper:
+                    reject_kind = "tampered"
+                elif item.simulate_rogue:
+                    reject_kind = "rogue"
+            verify(ca, env, action, kind=reject_kind, seal_meta=seal_meta)
             try:
                 store.insert(db, env)
             except sqlite3.IntegrityError:
-                deny(action, "Duplicate message", actor)
+                deny(action, "Duplicate message", actor, kind="replay", env=env)
             return crypto.describe(env)
 
     @router.post("/send", dependencies=protected)
@@ -190,12 +300,17 @@ def make_router(path, state, policy):
                 results.append(crypto.describe(env))
             return results
 
+    @router.get("/rejected")
+    def rejected():
+        return store.list_rejected(storage.rejected_path)
+
     @router.delete("/messages", dependencies=protected)
     def clear():
         with storage.transaction() as (db, _):
             count = db.execute("DELETE FROM messages").rowcount
             db.execute("DELETE FROM seen_nonces")
-            return {"cleared": count}
+        cleared_rejected = store.clear_rejected(storage.rejected_path)
+        return {"cleared": count, "cleared_rejected": cleared_rejected}
 
     @router.post("/messages/{msg_id}/decrypt", dependencies=protected)
     def decrypt(msg_id: str, item: Recipient, response: Response):
